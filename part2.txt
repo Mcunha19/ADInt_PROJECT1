@@ -1,0 +1,30 @@
+Administrators
+• AD_1 – Schedule an exam
+• AD_2 – Enroll students to an exam
+• AD_3 – Order the printing of the exam resolution sheet
+• AD_4 – Assign professors to the correction of specific exam question
+• AD_5 – Upload the scan of the exams resolutions
+Exam invigilators
+• EI_1 – associate student with exam resolution sheets (part 2)
+Professors
+• PR_1 – list assigned resolutions that they should correct
+• PR_2 – Correct each answer
+• PR_3 – List corrected answers
+Students
+• ST_1 – See information about enrolled exams
+• ST_2 – See exam final grades (part 2)
+• ST_3 – See exam resolution scans and corrections
+Superuser
+• SU_1 – List system users
+• SU_2 – Add user to the systems
+• SU_3 – Bulk add user to the systems
+
+Faltam por inteiro ET_1 and ST_2
+
+Criar o Proxy - Autenticar utilizadores e validar roles no User Service.
+Menus diferentes para administrador, professor, estudante e invigilador.
+Criar o Exam Presence Service - ET_1 - Associar estudantes às folhas pelos QR codes.
+Criar o Grades Service - Calcular e guardar as notas finais dos exames.
+ST_2: o estudante consultar a nota final.
+Completar ST_3 para associar a resolução ao estudante.
+Aplicar filtros por utilizador em determinadas páginas.
