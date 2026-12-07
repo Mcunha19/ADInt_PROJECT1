@@ -2,7 +2,13 @@
 
 {% block content %}
 <h1 class="h3 mb-3">Bulk add users</h1>
-<p class="text-secondary">Upload a CSV with the columns <code>name</code>, <code>password</code>, and <code>role</code>.</p>
+{% if error %}
+<div class="alert alert-danger" role="alert">{{ error }}</div>
+{% endif %}
+<p class="text-secondary">
+    Upload a CSV with the columns <code>username</code>, <code>name</code>,
+    <code>password</code>, and <code>roles</code>. Separate multiple roles with semicolons.
+</p>
 <form action="{{ url_for('addBulkUsers') }}" method="post" enctype="multipart/form-data" class="row g-3" style="max-width: 640px">
     <div class="col-12">
         <label class="form-label" for="csv-file">User CSV</label>

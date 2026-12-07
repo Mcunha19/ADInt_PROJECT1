@@ -3,6 +3,13 @@
 {% block content %}
 <h1 class="h3 mb-3">Add user</h1>
 <form action="{{ url_for('addUser') }}" method="post" class="row g-3" style="max-width: 640px">
+    {% if error %}
+    <div class="col-12"><div class="alert alert-danger" role="alert">{{ error }}</div></div>
+    {% endif %}
+    <div class="col-12">
+        <label class="form-label" for="username">Username</label>
+        <input class="form-control" id="username" name="username" type="text" autocomplete="username" required>
+    </div>
     <div class="col-12">
         <label class="form-label" for="name">Name</label>
         <input class="form-control" id="name" name="name" type="text" autocomplete="name" required>
@@ -12,14 +19,13 @@
         <input class="form-control" id="password" name="password" type="password" autocomplete="new-password" required>
     </div>
     <div class="col-12">
-        <label class="form-label" for="role">Role</label>
-        <select class="form-select" id="role" name="role" required>
-            <option value="" selected disabled>Select a role</option>
-            <option value="Administrator">Administrator</option>
-            <option value="Professor">Professor</option>
-            <option value="Student">Student</option>
-            <option value="Exam Invigilator">Exam invigilator</option>
+        <label class="form-label" for="roles">Roles</label>
+        <select class="form-select" id="roles" name="roles" multiple required>
+            {% for role in role_names %}
+            <option value="{{ role }}">{{ role.replace('_', ' ')|title }}</option>
+            {% endfor %}
         </select>
+        <div class="form-text">Hold Ctrl (Windows) or Command (Mac) to select multiple roles.</div>
     </div>
     <div class="col-12"><button class="btn btn-primary" type="submit">Save user</button></div>
 </form>

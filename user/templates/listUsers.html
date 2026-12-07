@@ -4,12 +4,17 @@
 <h1 class="h3 mb-0">Users</h1>
 <div class="table-responsive">
     <table class="table table-striped align-middle">
-        <thead><tr><th>ID</th><th>Name</th><th>Role</th></tr></thead>
+        <thead><tr><th>ID</th><th>Username</th><th>Name</th><th>Roles</th></tr></thead>
         <tbody>
         {% for user in users %}
-            <tr><td>{{ user.id }}</td><td>{{ user.name }}</td><td>{{ user.role }}</td></tr>
+            <tr>
+                <td>{{ user.id }}</td>
+                <td>{{ user.username }}</td>
+                <td>{{ user.name }}</td>
+                <td>{{ user.roles | map(attribute='name') | join(', ') }}</td>
+            </tr>
         {% else %}
-            <tr><td colspan="3" class="text-secondary">No users found.</td></tr>
+            <tr><td colspan="4" class="text-secondary">No users found.</td></tr>
         {% endfor %}
         </tbody>
     </table>

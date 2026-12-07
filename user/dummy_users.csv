@@ -1,21 +1,21 @@
-name,password,role
-Avery Stone,DemoOnly-001!,Student
-Morgan Reed,DemoOnly-002!,Professor
-Jordan Lane,DemoOnly-003!,Student
-Taylor North,DemoOnly-004!,Administrator
-Casey Vale,DemoOnly-005!,Student
-Riley Woods,DemoOnly-006!,Exam Invigilator
-Quinn Harbor,DemoOnly-007!,Professor
-Ellis Park,DemoOnly-008!,Student
-Arden Brooks,DemoOnly-009!,Student
-Parker Ellis,DemoOnly-010!,Professor
-Rowan Lake,DemoOnly-011!,Student
-Sage Bennett,DemoOnly-012!,Exam Invigilator
-Cameron Fields,DemoOnly-013!,Student
-Jamie Rivers,DemoOnly-014!,Administrator
-Finley Cross,DemoOnly-015!,Professor
-Reese Bailey,DemoOnly-016!,Student
-Skyler Monroe,DemoOnly-017!,Exam Invigilator
-Dakota Wells,DemoOnly-018!,Student
-Blair Sutton,DemoOnly-019!,Professor
-Emerson Gray,DemoOnly-020!,Student
+username,name,password,roles
+avery.stone,Avery Stone,DemoOnly-001!,student
+morgan.reed,Morgan Reed,DemoOnly-002!,professor
+jordan.lane,Jordan Lane,DemoOnly-003!,student
+taylor.north,Taylor North,DemoOnly-004!,administrator
+casey.vale,Casey Vale,DemoOnly-005!,student
+riley.woods,Riley Woods,DemoOnly-006!,exam_invigilator
+quinn.harbor,Quinn Harbor,DemoOnly-007!,professor
+ellis.park,Ellis Park,DemoOnly-008!,student
+arden.brooks,Arden Brooks,DemoOnly-009!,student
+parker.ellis,Parker Ellis,DemoOnly-010!,professor
+rowan.lake,Rowan Lake,DemoOnly-011!,student
+sage.bennett,Sage Bennett,DemoOnly-012!,exam_invigilator
+cameron.fields,Cameron Fields,DemoOnly-013!,student
+jamie.rivers,Jamie Rivers,DemoOnly-014!,administrator
+finley.cross,Finley Cross,DemoOnly-015!,professor
+reese.bailey,Reese Bailey,DemoOnly-016!,student
+skyler.monroe,Skyler Monroe,DemoOnly-017!,exam_invigilator
+dakota.wells,Dakota Wells,DemoOnly-018!,student
+blair.sutton,Blair Sutton,DemoOnly-019!,professor
+emerson.gray,Emerson Gray,DemoOnly-020!,student

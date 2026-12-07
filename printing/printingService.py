@@ -40,9 +40,6 @@ def newResolutionSheet(exam_id, sheets_pdf_file_name):
 def getAllResolutionSheets():
     return session.query(ResolutionSheet).all()
 
-def getUsersByRole(role):
-    return session.query(User).filter(User.role == role).all()
-
 
 Base.metadata.create_all(engine) #Create tables for the data models
 

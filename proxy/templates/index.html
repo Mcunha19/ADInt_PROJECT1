@@ -1,0 +1,50 @@
+{% extends 'layout.html' %}
+
+{% block content %}
+<div class="row justify-content-center py-4">
+    <div class="col-sm-10 col-md-7 col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-body p-4 p-md-5">
+                {% if current_user.is_authenticated %}
+                    <h1 class="h3 mb-3">Welcome, {{ current_user.name }}</h1>
+                    <p class="text-secondary mb-0">You are signed in to the Exam Platform.</p>
+                {% else %}
+                    <h1 class="h3 mb-2">Sign in</h1>
+                    <p class="text-secondary mb-4">Use your platform account to continue.</p>
+
+                    <form method="post" action="{{ url_for('login_local') }}">
+                        <div class="mb-3">
+                            <label for="username" class="form-label">Username</label>
+                            <input
+                                type="text"
+                                class="form-control"
+                                id="username"
+                                name="username"
+                                autocomplete="username"
+                                required
+                            >
+                        </div>
+                        <div class="mb-4">
+                            <label for="password" class="form-label">Password</label>
+                            <input
+                                type="password"
+                                class="form-control"
+                                id="password"
+                                name="password"
+                                autocomplete="current-password"
+                                required
+                            >
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">Sign in</button>
+                    </form>
+
+                    <div class="text-center my-3 text-secondary">or</div>
+                    <a class="btn btn-outline-secondary w-100" href="{{ url_for('login_fenix') }}">
+                        Sign in with Fenix
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
