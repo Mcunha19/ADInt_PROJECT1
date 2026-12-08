@@ -31,7 +31,7 @@ class Exam(Base):
         return "<Exam(id='%d', course='%s', date='%s')>" % (
                                 self.id, self.course, self.date)
 
-def newExam(date, course):
+def newExam(course, date):
     exam = Exam(course = course, date = date)
     session.add(exam)
     session.commit()
@@ -98,7 +98,7 @@ def addExam():
     if request.method == 'POST':
         date = datetime.datetime.fromisoformat(request.form['date'])
         course = request.form['course']
-        newExam(date, course)
+        newExam(course, date)
     return render_template("addExam.html")
 
 @app.route("/listEnrolledStudents", methods=['GET'])

@@ -1,0 +1,24 @@
+Professors must be enrolled question correction assignment
+Exam presence - associate student id (on his card) with sheet QR code and with exam id
+Scan qr code with camera. Student id can also be scanned, but its optional.
+To register a presence: Validate if user exists in userService. Validate if student is enrolled. Validate if the sheet exists and is assigned to that exam.
+Upon submitting a resolution sheet: Validate if user exists in userService. Validate if student is enrolled. Validate if the sheet exists and is assigned to that exam.
+
+Role access:
+Administator - adminService
+Student - gradesService
+Professor - correctionService
+Invigilator - examPresenceService
+
+Students can see exams
+Unique QR codes per page
+
+Admin Dashboard:
+-Enrolled students that did not attend the exam
+-Missing uploaded resolution sheets.
+-Missing corrections
+
+logService:
+-logs accesses to every web service by every user
+
+QR CODE: EXAM ID e NR. da QUESTAO
