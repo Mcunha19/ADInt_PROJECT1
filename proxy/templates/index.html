@@ -7,7 +7,16 @@
             <div class="card-body p-4 p-md-5">
                 {% if current_user.is_authenticated %}
                     <h1 class="h3 mb-3">Welcome, {{ current_user.name }}</h1>
-                    <p class="text-secondary mb-0">You are signed in to the Exam Platform.</p>
+                    <p class="text-secondary">You are signed in to the Exam Platform.</p>
+                    {% if accessible_endpoints %}
+                        <div class="d-grid gap-2 mt-4">
+                            {% for endpoint in accessible_endpoints %}
+                                <a class="btn btn-primary" href="{{ endpoint.path }}">
+                                    {{ endpoint.label }}
+                                </a>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
                 {% else %}
                     <h1 class="h3 mb-2">Sign in</h1>
                     <p class="text-secondary mb-4">Use your platform account to continue.</p>

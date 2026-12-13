@@ -1,9 +1,8 @@
 import csv
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 #from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import declarative_base, joinedload
-from sqlalchemy import Column, Integer, String, DateTime
-from sqlalchemy import ForeignKey
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
 
 import datetime
@@ -21,26 +20,37 @@ engine = create_engine('sqlite:///%s'%(DATABASE_FILE), echo=False) #echo = True 
 
 Base = declarative_base()
 
-#Declaration of data
+class Course(Base):
+    __tablename__ = "course"
+    name = Column(String, primary_key=True)
+
+    exams = relationship("Exam", back_populates="course")
+
+
 class Exam(Base):
     __tablename__ = 'exam'
     id = Column(Integer, primary_key=True)
-    course = Column(String)
+    course_name = Column(String, ForeignKey("course.name"), nullable=False)
     date = Column(DateTime)
+    course = relationship("Course", back_populates="exams")
+
     def __repr__(self):
         return "<Exam(id='%d', course='%s', date='%s')>" % (
-                                self.id, self.course, self.date)
+            self.id, self.course_name, self.date)
 
-def newExam(course, date):
-    exam = Exam(course = course, date = date)
+
+def newExam(course_name, date):
+    course_name = course_name.strip()
+    course = session.get(Course, course_name)
+    exam = Exam(course=course, date=date)
     session.add(exam)
     session.commit()
 
 def getExams():
     return session.query(Exam).all()
 
-def getExamsByCourse(course):
-    return session.query(Exam).filter(Exam.course == course).all()
+def getExamsByCourse(course_name):
+    return session.query(Exam).filter(Exam.course_name == course_name).all()
 
 def getExamsByDate(date):
     return session.query(Exam).filter(Exam.date == date).all()
@@ -61,7 +71,7 @@ def newEnrolledStudent(user_id, exam_id):
     session.commit()
 
 def getEnrolledStudents():
-    return session.query(EnrolledStudent).options(joinedload(EnrolledStudent.exam)).all()
+    return session.query(EnrolledStudent).all()
 
 def getEnrolledStudentsByUserId(user_id):
     return session.query(EnrolledStudent).filter(EnrolledStudent.user_id == user_id).all()
@@ -79,7 +89,7 @@ Session = sessionmaker(bind=engine)
 session = Session()
 
 from xmlrpc import client as xmlrpc_client
-from flask import Flask, render_template, request
+from flask import Flask, jsonify, redirect, render_template, request, url_for
 app = Flask(__name__)
 
 printing_service = xmlrpc_client.ServerProxy("http://localhost:8002/RPC")
@@ -96,9 +106,9 @@ def listExams():
 @app.route("/addExam", methods=['GET', 'POST'])
 def addExam():
     if request.method == 'POST':
-        date = datetime.datetime.fromisoformat(request.form['date'])
-        course = request.form['course']
-        newExam(course, date)
+        course_name = request.form["course"].strip()
+        date = datetime.datetime.fromisoformat(request.form["date"])
+        newExam(course_name, date)
     return render_template("addExam.html")
 
 @app.route("/listEnrolledStudents", methods=['GET'])
@@ -132,6 +142,36 @@ def orderPrintingSheets():
         return render_template("orderPrintingSheets.html", printSuccess=printSuccess, exam_id=exam_id)
     return render_template("orderPrintingSheets.html")
 
+@app.route("/api/exam/<int:exam_id>", methods=["GET"])
+def get_exam_by_id(exam_id):
+    exam = session.query(Exam).filter(Exam.id == exam_id).first()
+    if exam is None:
+        return jsonify({"error": "Exam not found"}), 404
+    return jsonify({
+        "id": exam.id,
+        "course_name": exam.course_name,
+        "date": exam.date,
+    }), 200
+
+@app.route("/api/exams", methods=["GET"])
+def get_exams():
+    exams = session.query(Exam).all()
+    return jsonify([{
+        "id": exam.id,
+        "course_name": exam.course_name,
+        "date": exam.date,
+    } for exam in exams]), 200
+
+@app.route("/api/enrolledStudent/<int:user_id>/<int:exam_id>", methods=["GET"])
+def get_enrolled_student(user_id, exam_id):
+    enrolled_student = session.query(EnrolledStudent).filter(EnrolledStudent.user_id == user_id, EnrolledStudent.exam_id == exam_id).first()
+    if enrolled_student is None:
+        return jsonify({"error": "Enrolled student not found"}), 404
+    return jsonify({
+        "id": enrolled_student.id,
+        "user_id": enrolled_student.user_id,
+        "exam_id": enrolled_student.exam_id,
+    }), 200
 
 if __name__ == "__main__":
     app.run(host='0.0.0.0', port=8001, debug=True)

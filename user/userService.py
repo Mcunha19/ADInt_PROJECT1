@@ -170,7 +170,7 @@ def authenticate_issuer(issuer):
         "roles": [role.name for role in user.roles]
         }), 200
 
-@app.route("/api/users/<int:user_id>", methods=["GET"])
+@app.route("/api/user/<int:user_id>", methods=["GET"])
 def get_user_profile(user_id):
     user = session.query(User).filter(User.id == user_id).first()
     if user is None:

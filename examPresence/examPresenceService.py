@@ -29,14 +29,14 @@ class StudentExamAttendance(Base):
     id = Column(Integer, primary_key=True)
     student_id = Column(Integer)
     exam_id = Column(Integer)
-    exam_sheet_id = Column(Integer)
+    resolution_sheet_id = Column(Integer)
     date = Column(DateTime)
     def __repr__(self):
-        return "<StudentExamAttendance(id='%d', student_id='%d', exam_id='%d', exam_sheet_id='%d', date='%s')>" % (
-                                self.id, self.student_id, self.exam_id, self.exam_sheet_id, self.date)
+        return "<StudentExamAttendance(id='%d', student_id='%d', exam_id='%d', resolution_sheet_id='%d', date='%s')>" % (
+                                self.id, self.student_id, self.exam_id, self.resolution_sheet_id, self.date)
 
-def newStudentExamAttendance(student_id, exam_id, exam_sheet_id, date):
-    student_exam_attendance = StudentExamAttendance(student_id = student_id, exam_id = exam_id, exam_sheet_id = exam_sheet_id, date = date)
+def newStudentExamAttendance(student_id, exam_id, resolution_sheet_id, date):
+    student_exam_attendance = StudentExamAttendance(student_id = student_id, exam_id = exam_id, resolution_sheet_id = resolution_sheet_id, date = date)
     session.add(student_exam_attendance)
     session.commit()
 
@@ -57,17 +57,21 @@ ADMIN_SERVICE_URL = "http://127.0.0.1:8001"
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    exams = requests.get(
+        "{}/api/exams".format(ADMIN_SERVICE_URL),
+        timeout=5,
+    )
+    return render_template("index.html", exams=exams.json())
 
 @app.route("/registerAttendance", methods=['POST'])   
 def register_attendance():
     student_id = request.form['student_id']
     exam_id = request.form['exam_id']
-    exam_sheet_id = request.form['exam_sheet_id']
+    resolution_sheet_id = request.form['resolution_sheet_id']
     date = request.form['date']
 
     response = requests.get(
-        "{}/api/users/{}".format(USER_SERVICE_URL, student_id),
+        "{}/api/user/{}".format(USER_SERVICE_URL, student_id),
         timeout=5,
     )
 
@@ -75,15 +79,23 @@ def register_attendance():
         abort(503, description="Could not load user profile.")
 
     response = requests.get(
-        "{}/api/exams/{}".format(ADMIN_SERVICE_URL, exam_id),
+        "{}/api/exam/{}".format(ADMIN_SERVICE_URL, exam_id),
         timeout=5,
     )
     
     if response.status_code != 200:
         abort(503, description="Could not load the specified exam.")
+
+    response = requests.get(
+        "{}/api/enrolledStudent/{}/{}".format(USER_SERVICE_URL, student_id, exam_id),
+        timeout=5,
+    )
     
-    newStudentExamAttendance(student_id=student_id, exam_id=exam_id, exam_sheet_id=exam_sheet_id, date=date)
+    if response.status_code != 200:
+        abort(503, description="Student is not enrolled in the specified exam.")
+
+    newStudentExamAttendance(student_id=student_id, exam_id=exam_id, resolution_sheet_id=resolution_sheet_id, date=date)
 
 
 if __name__ == "__main__":
-    app.run(host='0.0.0.0', port=8002, debug=True)
+    app.run(host='0.0.0.0', port=8004, debug=True)

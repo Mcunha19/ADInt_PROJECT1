@@ -1,10 +1,205 @@
 {% extends 'layout.html' %}
 
 {% block content %}
-<h1 class="h3 mb-3">Exam Presence</h1>
-<div class="table-responsive">
-    <table class="table table-striped align-middle">
-        
-    </table>
+<h1 class="h3 mb-3">Register exam attendance</h1>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <h2 class="h5 card-title">Available exams</h2>
+        <div class="table-responsive">
+            <table class="table table-striped align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">Exam ID</th>
+                        <th scope="col">Course</th>
+                        <th scope="col">Date and time</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for exam in exams %}
+                        <tr>
+                            <td>{{ exam.id }}</td>
+                            <td>{{ exam.course_name }}</td>
+                            <td>{{ exam.date }}</td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="3" class="text-secondary">No exams are currently available.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
 </div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8 col-xl-7">
+        <div class="card shadow-sm">
+            <div class="card-body p-4 p-md-5">
+                <h1 class="h3 mb-2">Register exam attendance</h1>
+                <p class="text-secondary mb-4">
+                    Choose an exam, enter the student ID and scan the resolution sheet QR code.
+                </p>
+
+                <form method="post" action="{{ url_for('register_attendance') }}" class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label" for="exam-id">Exam</label>
+                        <select class="form-select" id="exam-id" name="exam_id" required {% if not exams %}disabled{% endif %}>
+                            <option value="" selected disabled>Select an exam</option>
+                            {% for exam in exams %}
+                                <option value="{{ exam.id }}">
+                                    {{ exam.course_name }} — {{ exam.date }} (ID: {{ exam.id }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="student-id">Student ID</label>
+                        <input
+                            class="form-control"
+                            id="student-id"
+                            name="student_id"
+                            type="number"
+                            min="1"
+                            required
+                        >
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label" for="resolution-sheet-id">Resolution sheet ID</label>
+                        <div class="input-group">
+                            <input
+                                class="form-control"
+                                id="resolution-sheet-id"
+                                name="resolution_sheet_id"
+                                type="text"
+                                inputmode="numeric"
+                                autocomplete="off"
+                                required
+                            >
+                            <button class="btn btn-outline-primary" id="start-scan" type="button">
+                                Scan QR code
+                            </button>
+                        </div>
+                        <div class="form-text">You can also enter the ID manually or use a handheld scanner.</div>
+                    </div>
+
+                    <div class="col-12" id="scanner-panel" hidden>
+                        <video
+                            class="w-100 rounded border bg-dark"
+                            id="qr-video"
+                            playsinline
+                            aria-label="Camera preview for scanning the resolution sheet QR code"
+                        ></video>
+                        <div class="form-text mt-2" id="scan-status" role="status" aria-live="polite"></div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label" for="attendance-date">Date and time</label>
+                        <input
+                            class="form-control"
+                            id="attendance-date"
+                            name="date"
+                            type="datetime-local"
+                            required
+                        >
+                    </div>
+
+                    <div class="col-12 pt-2">
+                        <button class="btn btn-primary" type="submit" {% if not exams %}disabled{% endif %}>
+                            Register attendance
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const scanButton = document.getElementById("start-scan");
+    const scannerPanel = document.getElementById("scanner-panel");
+    const video = document.getElementById("qr-video");
+    const sheetIdInput = document.getElementById("resolution-sheet-id");
+    const scanStatus = document.getElementById("scan-status");
+    const dateInput = document.getElementById("attendance-date");
+    let cameraStream = null;
+    let scanning = false;
+
+    function stopScanner() {
+        scanning = false;
+        if (cameraStream) {
+            cameraStream.getTracks().forEach(function (track) {
+                track.stop();
+            });
+            cameraStream = null;
+        }
+        video.srcObject = null;
+        scanButton.textContent = "Scan QR code";
+    }
+
+    async function readQrCode(detector) {
+        if (!scanning) {
+            return;
+        }
+
+        try {
+            const codes = await detector.detect(video);
+            if (codes.length > 0 && codes[0].rawValue) {
+                sheetIdInput.value = codes[0].rawValue;
+                scanStatus.textContent = "QR code scanned.";
+                stopScanner();
+                return;
+            }
+        } catch (error) {
+            scanStatus.textContent = "Could not read the QR code. Try again or enter the ID manually.";
+            stopScanner();
+            return;
+        }
+
+        window.requestAnimationFrame(function () {
+            readQrCode(detector);
+        });
+    }
+
+    scanButton.addEventListener("click", async function () {
+        if (scanning) {
+            stopScanner();
+            scanStatus.textContent = "Camera scan stopped.";
+            return;
+        }
+
+        if (!("BarcodeDetector" in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            scannerPanel.hidden = false;
+            scanStatus.textContent = "QR scanning is not supported by this browser. Enter the ID manually or use a handheld scanner.";
+            return;
+        }
+
+        try {
+            const detector = new BarcodeDetector({ formats: ["qr_code"] });
+            cameraStream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: "environment" },
+                audio: false
+            });
+            video.srcObject = cameraStream;
+            await video.play();
+            scannerPanel.hidden = false;
+            scanButton.textContent = "Stop scanning";
+            scanStatus.textContent = "Point the camera at the resolution sheet QR code.";
+            scanning = true;
+            readQrCode(detector);
+        } catch (error) {
+            stopScanner();
+            scannerPanel.hidden = false;
+            scanStatus.textContent = "Could not access the camera. Check browser permissions or enter the ID manually.";
+        }
+    });
+
+    dateInput.value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 16);
+
+    document.querySelector("form").addEventListener("submit", stopScanner);
+</script>
 {% endblock %}

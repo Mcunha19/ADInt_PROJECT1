@@ -21,4 +21,10 @@ Admin Dashboard:
 logService:
 -logs accesses to every web service by every user
 
-QR CODE: EXAM ID e NR. da QUESTAO
+QR CODE: EXAM ID, SHEET ID e NR. da pagina
+Quando o exam é uploaded é necessário que pelo menos 2 qr codes tenham sheet id legível e igual ao inserido pelo admin. O exam é
+
+NÃO ESQUECER DE ADICIONAR DISCIPLINAS AOS PROFS E OS EXAMES SO PODEM SER CORRIGIDOS POR PROFS DE TAL DISCIPLINA
+
+
+ProxyTest!2026

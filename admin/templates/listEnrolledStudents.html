@@ -11,7 +11,7 @@
                 <td>{{ enrolled_student.id }}</td>
                 <td>{{ enrolled_student.user_id }}</td>
                 <td>{{ enrolled_student.exam_id }}</td>
-                <td>{{ enrolled_student.exam.course if enrolled_student.exam else '' }}</td>
+                <td>{{ enrolled_student.exam.course_name if enrolled_student.exam else '' }}</td>
             </tr>
         {% else %}
             <tr><td colspan="4" class="text-secondary">No enrollments found.</td></tr>

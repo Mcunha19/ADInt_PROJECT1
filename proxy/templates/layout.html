@@ -13,11 +13,6 @@
             <div class="navbar-nav">
                 {% if current_user.is_authenticated %}
                     <span class="navbar-text me-3">Signed in as {{ current_user.name }}</span>
-                    {% for endpoint in accessible_endpoints %}
-                        <a class="btn btn-outline-light btn-sm me-2" href="{{ endpoint.path }}">
-                            {{ endpoint.label }}
-                        </a>
-                    {% endfor %}
                     <a class="nav-link" href="{{ url_for('logout') }}">Log out</a>
                 {% else %}
                     <a class="nav-link" href="{{ url_for('index') }}">Log in</a>

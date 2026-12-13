@@ -9,6 +9,8 @@ import requests
 from werkzeug.exceptions import MethodNotAllowed, NotFound
 from werkzeug.routing import Map, Rule
 
+from endpoint_policies import ENDPOINT_POLICIES
+
 
 
 # Flask app setup
@@ -42,7 +44,7 @@ def get_session_user(user_id):
 
     try:
         response = requests.get(
-            "{}/api/users/{}".format(USER_SERVICE_URL, user_id),
+            "{}/api/user/{}".format(USER_SERVICE_URL, user_id),
             timeout=5,
         )
     except requests.RequestException:
@@ -83,7 +85,9 @@ def load_user(user_id):
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    accessible_endpoints=get_accessible_endpoints(user=current_user)
+    print("Accessible endpoints: ", accessible_endpoints)
+    return render_template("index.html", accessible_endpoints=accessible_endpoints)
 
 
 @app.route("/login/local", methods=["POST"])
@@ -192,47 +196,32 @@ SERVICES = {
     "user": "http://127.0.0.1:8000",
     "printing": "http://127.0.0.1:8002",
     "correction": "http://127.0.0.1:8003",
+    "examPresence": "http://127.0.0.1:8004",
 }
-
-ENDPOINT_POLICIES = [
-    {
-        "path": "/admin/listExams",
-        "methods": {"GET"},
-        "roles": {"administrator", "superuser"},
-        "label": "List exams",
-    },
-    {
-        "path": "/user/listUsers",
-        "methods": {"GET"},
-        "roles": {"superuser"},
-        "label": "List users",
-    }
-]
 
 endpoint_map = Map([
     Rule(
         policy["path"],
         endpoint=str(index),
         methods=policy["methods"],
+        strict_slashes=False,
     )
     for index, policy in enumerate(ENDPOINT_POLICIES)
 ])
 
-@app.context_processor
-def inject_accessible_endpoints():
-    if not current_user.is_authenticated:
-        return {"accessible_endpoints": []}
+def get_accessible_endpoints(user):
+    if not user.is_authenticated:
+        return []
 
-    user_roles = set(current_user.roles)
+    user_roles = set(user.roles)
     endpoints = [
         {"path": policy["path"], "label": policy["label"]}
         for policy in ENDPOINT_POLICIES
-        if policy.get("label")
+        if policy.get("button")
         and "GET" in policy["methods"]
         and user_roles.intersection(policy["roles"])
     ]
-    return {"accessible_endpoints": endpoints}
-
+    return endpoints
 
 def authorize_proxy_request():
     try:

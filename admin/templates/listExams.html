@@ -9,7 +9,7 @@
         {% for exam in exams %}
             <tr>
                 <td>{{ exam.id }}</td>
-                <td>{{ exam.course }}</td>
+                <td>{{ exam.course_name }}</td>
                 <td>{{ exam.date.strftime('%Y-%m-%d %H:%M') if exam.date else '' }}</td>
             </tr>
         {% else %}
