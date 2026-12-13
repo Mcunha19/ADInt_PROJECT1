@@ -89,6 +89,8 @@
                         <video
                             class="w-100 rounded border bg-dark"
                             id="qr-video"
+                            autoplay
+                            muted
                             playsinline
                             aria-label="Camera preview for scanning the resolution sheet QR code"
                         ></video>
@@ -117,10 +119,13 @@
     </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script>
     const scanButton = document.getElementById("start-scan");
     const scannerPanel = document.getElementById("scanner-panel");
     const video = document.getElementById("qr-video");
+    const canvas = document.createElement("canvas");
+    const canvasContext = canvas.getContext("2d", { willReadFrequently: true });
     const sheetIdInput = document.getElementById("resolution-sheet-id");
     const scanStatus = document.getElementById("scan-status");
     const dateInput = document.getElementById("attendance-date");
@@ -145,12 +150,33 @@
         }
 
         try {
-            const codes = await detector.detect(video);
-            if (codes.length > 0 && codes[0].rawValue) {
-                sheetIdInput.value = codes[0].rawValue;
-                scanStatus.textContent = "QR code scanned.";
-                stopScanner();
-                return;
+            if (detector) {
+                const codes = await detector.detect(video);
+                if (codes.length > 0 && codes[0].rawValue) {
+                    sheetIdInput.value = codes[0].rawValue;
+                    scanStatus.textContent = "QR code scanned.";
+                    stopScanner();
+                    return;
+                }
+            } else if (
+                video.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA &&
+                canvasContext &&
+                video.videoWidth > 0 &&
+                video.videoHeight > 0
+            ) {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                canvasContext.drawImage(video, 0, 0, canvas.width, canvas.height);
+                const image = canvasContext.getImageData(0, 0, canvas.width, canvas.height);
+                const code = window.jsQR(image.data, image.width, image.height, {
+                    inversionAttempts: "attemptBoth"
+                });
+                if (code && code.data) {
+                    sheetIdInput.value = code.data;
+                    scanStatus.textContent = "QR code scanned.";
+                    stopScanner();
+                    return;
+                }
             }
         } catch (error) {
             scanStatus.textContent = "Could not read the QR code. Try again or enter the ID manually.";
@@ -158,9 +184,9 @@
             return;
         }
 
-        window.requestAnimationFrame(function () {
+        window.setTimeout(function () {
             readQrCode(detector);
-        });
+        }, 100);
     }
 
     scanButton.addEventListener("click", async function () {
@@ -170,14 +196,25 @@
             return;
         }
 
-        if (!("BarcodeDetector" in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             scannerPanel.hidden = false;
-            scanStatus.textContent = "QR scanning is not supported by this browser. Enter the ID manually or use a handheld scanner.";
+            scanStatus.textContent = window.isSecureContext
+                ? "Camera access is not available in this browser. Enter the ID manually or use a handheld scanner."
+                : "Camera access requires HTTPS or localhost. Open this page securely, or enter the ID manually.";
             return;
         }
 
         try {
-            const detector = new BarcodeDetector({ formats: ["qr_code"] });
+            let detector = null;
+            if ("BarcodeDetector" in window) {
+                try {
+                    detector = new BarcodeDetector({ formats: ["qr_code"] });
+                } catch (error) {
+                    if (typeof window.jsQR !== "function") {
+                        throw error;
+                    }
+                }
+            }
             cameraStream = await navigator.mediaDevices.getUserMedia({
                 video: { facingMode: "environment" },
                 audio: false
@@ -186,13 +223,22 @@
             await video.play();
             scannerPanel.hidden = false;
             scanButton.textContent = "Stop scanning";
-            scanStatus.textContent = "Point the camera at the resolution sheet QR code.";
+            const canReadQr = Boolean(detector) || (typeof window.jsQR === "function" && canvasContext);
+            scanStatus.textContent = canReadQr
+                ? "Point the camera at the resolution sheet QR code."
+                : "Camera is on, but QR decoding is unavailable. Enter the ID manually.";
             scanning = true;
-            readQrCode(detector);
+            if (canReadQr) {
+                readQrCode(detector);
+            }
         } catch (error) {
             stopScanner();
             scannerPanel.hidden = false;
-            scanStatus.textContent = "Could not access the camera. Check browser permissions or enter the ID manually.";
+            scanStatus.textContent = error.name === "NotAllowedError" || error.name === "SecurityError"
+                ? "Camera permission was denied or blocked. Allow camera access in your browser settings."
+                : error.name === "NotFoundError"
+                    ? "No camera was found. Connect a camera or enter the ID manually."
+                    : "Could not access the camera. Check browser permissions or enter the ID manually.";
         }
     });
 

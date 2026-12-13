@@ -282,4 +282,4 @@ def proxy_service(service, path):
 
 # Authentication data is owned by the User Service.
 if __name__ == "__main__":
-    app.run(debug=True, port=5000, ssl_context="adhoc")
+    app.run(debug=True, host='0.0.0.0', port=5000, ssl_context="adhoc")
