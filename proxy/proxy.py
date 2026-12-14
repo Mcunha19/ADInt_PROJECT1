@@ -3,13 +3,13 @@ import os
 
 from flask import Flask, Response, flash, redirect, render_template, request, url_for, abort
 from flask_login import LoginManager, UserMixin, current_user, login_required, login_user, logout_user
-from functools import wraps
 from oauthlib.oauth2 import WebApplicationClient
 import requests
 from werkzeug.exceptions import MethodNotAllowed, NotFound
 from werkzeug.routing import Map, Rule
 
 from endpoint_policies import ENDPOINT_POLICIES
+from log_client import *
 
 
 
@@ -43,8 +43,13 @@ def get_session_user(user_id):
         return None
 
     try:
-        response = requests.get(
-            "{}/api/user/{}".format(USER_SERVICE_URL, user_id),
+        response = logged_request(
+            method="GET",
+            url="{}/api/user/{}".format(USER_SERVICE_URL, user_id),
+            client="Proxy",
+            server="UserService",
+            user_id=current_user.id if current_user.is_authenticated else None,
+            resource="User",
             timeout=5,
         )
     except requests.RequestException:
@@ -74,14 +79,22 @@ FENIX_CLIENT_SECRET = "iUfkcwyo/45Y9r8wG2zrsMfMNj0HijcetUGmwtYrnMZOwPt7wx9IyyH55
 client = WebApplicationClient(FENIX_CLIENT_ID)
 
 
-
-
 # Flask-Login reloads the profile from the User Service on each request.
 @login_manager.user_loader
 def load_user(user_id):
     return get_session_user(user_id)
 
-
+@app.after_request
+def log_request(response):
+    send_access_log(
+        client="browser",
+        server="proxy",
+        endpoint=request.path,
+        method=request.method,
+        status_code=response.status_code,
+        user_id=current_user.id if current_user.is_authenticated else None,
+    )
+    return response
 
 @app.route("/")
 def index():
