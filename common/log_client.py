@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 import requests
 
 
-LOG_SERVICE_URL = "http://127.0.0.1:8005"
+LOG_SERVICE_URL = "http://127.0.0.1:8006"
 LOG_REQUEST_TIMEOUT = 2
 logger = logging.getLogger(__name__)
 
