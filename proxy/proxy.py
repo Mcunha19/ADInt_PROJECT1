@@ -21,8 +21,8 @@ USER_SERVICE_URL = "http://127.0.0.1:8000"
 
 
 class SessionUser(UserMixin):
-    def __init__(self, user_id, username, name, roles):
-        self.id = str(user_id)
+    def __init__(self, user_id: int, username, name, roles):
+        self.id = user_id
         self.username = username
         self.name = name
         self.roles = roles
@@ -33,8 +33,14 @@ def session_user_from_json(data):
     username = data.get("username")
     name = data.get("name")
     roles = data.get("roles")
-    if user_id is None or not username or not name or roles is None:
-        raise ValueError("Missing user data")
+    if (
+        isinstance(user_id, bool)
+        or not isinstance(user_id, int)
+        or not username
+        or not name
+        or roles is None
+    ):
+        raise ValueError("Missing or invalid user data")
     return SessionUser(user_id, username, name, roles)
 
 
@@ -48,7 +54,7 @@ def get_session_user(user_id):
             url="{}/api/user/{}".format(USER_SERVICE_URL, user_id),
             client="Proxy",
             server="UserService",
-            user_id=current_user.id if current_user.is_authenticated else None,
+            user_id=None,
             resource="User",
             timeout=5,
         )
@@ -84,17 +90,6 @@ client = WebApplicationClient(FENIX_CLIENT_ID)
 def load_user(user_id):
     return get_session_user(user_id)
 
-@app.after_request
-def log_request(response):
-    send_access_log(
-        client="browser",
-        server="proxy",
-        endpoint=request.path,
-        method=request.method,
-        status_code=response.status_code,
-        user_id=current_user.id if current_user.is_authenticated else None,
-    )
-    return response
 
 @app.route("/")
 def index():
@@ -108,8 +103,13 @@ def login_local():
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "")
     try:
-        response = requests.post(
-            USER_SERVICE_URL + "/api/authenticate/local",
+        response = logged_request(
+            method="POST",
+            url=USER_SERVICE_URL + "/api/authenticate/local",
+            client="Proxy",
+            server="UserService",
+            user_id=None,
+            resource="User",
             json={"username": username, "password": password},
             timeout=5,
         )
@@ -154,22 +154,43 @@ def fenix_callback():
         redirect_url=request.base_url,
         code=code
     )
-    token_response = requests.post(
-        token_url,
+    token_response = logged_request(
+        method="POST",
+        url=token_url,
+        client="Proxy",
+        server="Fenix",
+        user_id=None,
+        resource="User",
         headers=headers,
         data=body,
         auth=(FENIX_CLIENT_ID, FENIX_CLIENT_SECRET),
+        timeout=5,
     )
     client.parse_request_body_response(json.dumps(token_response.json()))
 
     userinfo_endpoint = "https://fenix.tecnico.ulisboa.pt/api/fenix/v1/person"
     uri, headers, body = client.add_token(userinfo_endpoint)
-    userinfo_response = requests.get(uri, headers=headers, data=body)
+    userinfo_response = logged_request(
+        method="GET",
+        url=uri,
+        client="Proxy",
+        server="Fenix",
+        user_id=None,
+        resource="User",
+        headers=headers,
+        data=body,
+        timeout=5,
+    )
     if userinfo_response.json().get("username"):
         username = userinfo_response.json()["username"]
         try:
-            user_service_response = requests.post(
-                USER_SERVICE_URL + "/api/authenticate/oauth/fenix",
+            user_service_response = logged_request(
+                method="POST",
+                url=USER_SERVICE_URL + "/api/authenticate/oauth/fenix",
+                client="Proxy",
+                server="Fenix",
+                user_id=None,
+                resource="User",
                 json={"subject": username},
                 timeout=5,
             )
@@ -271,9 +292,12 @@ def proxy_service(service, path):
     }
 
     try:
-        upstream = requests.request(
-            request.method,
-            url,
+        upstream = logged_request(
+            method=request.method,
+            url=url,
+            client="Browser",
+            server="Proxy",
+            user_id=current_user.id if current_user.is_authenticated else None,
             params=request.args,
             data=request.form,
             files=files or None,
