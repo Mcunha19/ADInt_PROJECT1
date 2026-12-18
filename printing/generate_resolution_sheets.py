@@ -38,28 +38,25 @@ def add_page_titles(document, title: str) -> pymupdf.Document:
 	return document
 
 
-def add_qr_code_to_pages(document, value) -> None:
-	"""Insert the same QR code into all four corners of every page.
+def add_qr_code_to_pages(document, resolution_sheet_id: int) -> None:
+	"""Insert a page-specific QR code into all four corners of every page.
 
 	Args:
 		document: PDF document whose pages will receive the QR code.
-		value: Non-empty content to encode in the QR code.
+		resolution_sheet_id: ID of the resolution sheet to encode.
 
 	Returns:
 		None. The supplied document is modified in place.
 
 	Raises:
-		ValueError: If ``value`` is empty or a page is too small for the code.
+		ValueError: If a page is too small for a QR code.
 	"""
-	if not value:
-		raise ValueError("QR code content must not be empty.")
-
-	qr_image = qrcode.make(value)
-	image_data = BytesIO()
-	qr_image.save(image_data, format="PNG")
-	image_bytes = image_data.getvalue()
-
-	for page in document:
+	for question_number, page in enumerate(document):
+		value = "%d %d" % (resolution_sheet_id, question_number)
+		qr_image = qrcode.make(value)
+		image_data = BytesIO()
+		qr_image.save(image_data, format="PNG")
+		image_bytes = image_data.getvalue()
 		margin = 18
 		size = min(72, page.rect.width - 2 * margin, page.rect.height - 2 * margin)
 		if size <= 0:
@@ -75,8 +72,11 @@ def add_qr_code_to_pages(document, value) -> None:
 			page.insert_image(qr_rect, stream=image_bytes)
 
 
-def main() -> pymupdf.Document:
+def main(exam_course, resolution_sheet_id: int) -> pymupdf.Document:
 	"""Add titles and QR codes to the exam template and return the document.
+
+	Args:
+		resolution_sheet_id: ID of the resolution sheet to encode in each QR code.
 
 	The returned document remains open; the caller is responsible for closing it.
 	"""
@@ -85,13 +85,13 @@ def main() -> pymupdf.Document:
 
 	document = pymupdf.open(input_path)
 
-	add_page_titles(document, "YYYYYYYY")
-	add_qr_code_to_pages(document, "YYYYYYYY")
+	add_page_titles(document, exam_course + " Resolution Sheet")
+	add_qr_code_to_pages(document, resolution_sheet_id)
 	return document
 
 
 if __name__ == "__main__":
-	document = main()
+	document = main(0)
 	output_path = Path(__file__).resolve().parent / "Exam-template-final.pdf"
 	try:
 		document.save(output_path)

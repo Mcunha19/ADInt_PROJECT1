@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, exists, inspect, text
 #from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import declarative_base
 from sqlalchemy import Column, Integer, String, Boolean, Float
@@ -7,6 +7,7 @@ from sqlalchemy.orm import relationship
 
 from sqlalchemy.orm import sessionmaker
 import os
+from pathlib import Path
 
 #SLQ access layer initialization
 DATABASE_FILE = "correctionDB.sqlite"
@@ -54,13 +55,18 @@ class ExamCorrectionPdf(Base):
     __tablename__ = 'exam_correction_pdf'
     id = Column(Integer, primary_key=True)
     exam_id = Column(Integer)
+    sheet_id = Column(Integer)
     resolution_pdf_file = Column(String)
     def __repr__(self):
-        return "<ExamCorrectionPdf(id=%d exam_id='%d', resolution_pdf_file='%s')>" % (
-                                self.id, self.exam_id, self.resolution_pdf_file)
+        return "<ExamCorrectionPdf(id=%d exam_id='%d', sheet_id='%s', resolution_pdf_file='%s')>" % (
+                                self.id, self.exam_id, self.sheet_id, self.resolution_pdf_file)
 
-def newExamCorrectionPdfs(exam_id, resolution_pdf_file):
-    exam_pdf = ExamCorrectionPdf(exam_id=exam_id, resolution_pdf_file=resolution_pdf_file)
+def newExamCorrectionPdfs(exam_id, sheet_id, resolution_pdf_file):
+    exam_pdf = ExamCorrectionPdf(
+        exam_id=exam_id,
+        sheet_id=sheet_id,
+        resolution_pdf_file=resolution_pdf_file,
+    )
     session.add(exam_pdf)
     session.commit()
 
@@ -69,6 +75,11 @@ def listExamCorrectionPdfs():
 
 def getExamCorrectionPdfById(id):
     return session.get(ExamCorrectionPdf, id)
+
+def getExamCorrectionPdfBySheetId(sheet_id):
+    return session.query(ExamCorrectionPdf).filter_by(
+        sheet_id=sheet_id,
+    ).order_by(ExamCorrectionPdf.id.desc()).first()
 
 class QuestionCorrection(Base):
     __tablename__ = 'question_correction'
@@ -94,6 +105,20 @@ def listQuestionCorrections():
 def getQuestionCorrectionById(id):
     return session.get(QuestionCorrection, id)
 
+def getQuestionCorrectionsByExamCorrectionPdf(exam_correction_pdf_id):
+    return session.query(QuestionCorrection).filter(QuestionCorrection.exam_correction_pdf_id == exam_correction_pdf_id).all()
+
+def hasQuestionsForExamCorrectionPdf(exam_correction_pdf_id):
+    return session.query(
+        exists().where(QuestionCorrection.exam_correction_pdf_id == exam_correction_pdf_id)).scalar()
+    #Scalar devolve o valor da primeira coluna da primeira linha
+
+def areAllQuestionsEvaluated(exam_correction_pdf_id):
+    has_unevaluated_questions = session.query(
+        exists().where(QuestionCorrection.exam_correction_pdf_id == exam_correction_pdf_id,
+            QuestionCorrection.evaluated.is_not(True))).scalar()
+    return not has_unevaluated_questions
+
 def getQuestionCorrectionsByEvaluated(evaluated):
     return session.query(QuestionCorrection).filter(QuestionCorrection.evaluated.is_(evaluated)).all()
 
@@ -106,9 +131,9 @@ session = Session()
 from flask import Flask, render_template, request, abort, flash, redirect, send_file, url_for
 from werkzeug.utils import secure_filename
 import pymupdf
-from pathlib import Path
 from uuid import uuid4
 import process_student_answers
+from log_client import logged_request
 
 app = Flask(__name__)
      
@@ -119,14 +144,41 @@ SERVICE_DIRECTORY = Path(__file__).resolve().parent
 FILES_DIRECTORY = SERVICE_DIRECTORY / "files"
 FILES_DIRECTORY.mkdir(parents=True, exist_ok=True)
 
+MAX_QUESTION_GRADE = 100.0
+
+GRADE_SERVICE_URL = "http://127.0.0.1:8005"
+
 def get_safe_file_path(path_value):
     path = Path(path_value).resolve()
     if not path.is_relative_to(FILES_DIRECTORY.resolve()) or not path.is_file():
         abort(404)
     return path
 
+def check_grades_and_send(sheet_id):
+    if hasQuestionsForExamCorrectionPdf(sheet_id) and areAllQuestionsEvaluated(sheet_id):
+        exam_pdf = getExamCorrectionPdfById(sheet_id)
+        question_corrections = getQuestionCorrectionsByExamCorrectionPdf(
+            sheet_id
+        )
+        logged_request(
+            method="POST",
+            url="{}/gradeService/api/calculateGrade".format(GRADE_SERVICE_URL),
+            client="Correction",
+            server="Grade",
+            headers={"X-Tracking-ID": request.headers.get("X-Tracking-ID")},
+            json={
+                "exam_id": exam_pdf.exam_id,
+                "sheet_id": exam_pdf.sheet_id,
+                "corrected_questions": [{
+                        "grade": question.grade    
+                    } for question in question_corrections
+                ],
+            },
+            timeout=30,
+        ).raise_for_status()
 
-@app.route("/")
+
+@app.route("/correction")
 def index():
     return render_template(
         "index.html",
@@ -137,7 +189,7 @@ def index():
     )
 
 
-@app.route("/assignProfessor", methods=["GET", "POST"])
+@app.route("/correction/assignProfessor", methods=["GET", "POST"])
 def assignProfessor():
     if request.method == "POST":
         prof_id = int(request.form["professor_id"])
@@ -156,42 +208,98 @@ def assignProfessor():
     return render_template("assignProfessor.html", assignments=assignments)
 
 
-@app.route("/upload", methods=["GET", "POST"])
+@app.route("/correction/upload", methods=["GET", "POST"])
 def upload_pdf():
     if request.method == "POST":
         uploaded_file = request.files.get("pdf_file")
         exam_id = int(request.form["exam_id"])
 
         source_pdf = None
+        pages = []
         saved_paths = []
+        replaced_file_paths = []
         try:
             source_pdf = pymupdf.open(stream=uploaded_file.read(), filetype="pdf")
 
-            exam_directory = FILES_DIRECTORY / ("exam-{}".format(exam_id))
+            exam_directory = (FILES_DIRECTORY / ("exam-{}".format(exam_id))).resolve()
             exam_directory.mkdir(parents=True, exist_ok=True)
             upload_token = uuid4().hex
             safe_filename = secure_filename(uploaded_file.filename) or "scan.pdf"
 
-            exam_pdf = ExamCorrectionPdf(exam_id=exam_id, resolution_pdf_file="pending")
-            session.add(exam_pdf)
+            pages = process_student_answers.split_pdf_into_pages(source_pdf)
+            page_qr_values = process_student_answers.cover_qr_codes_with_gray_squares(pages)
+            page_metadata = []
+            for page_number, qr_values in enumerate(page_qr_values):
+                print("Page_number: " + str(page_number) + ", qr_values: " + str(qr_values))
+                if page_number == 0 and not qr_values:
+                    page_metadata.append(None)
+                    continue
+                if len(qr_values) != 1:
+                    raise ValueError(
+                        "Each question page must have one QR code containing "
+                        "sheet and question IDs."
+                    )
+
+                qr_parts = qr_values[0].split()
+                if len(qr_parts) != 2:
+                    raise ValueError(
+                        "QR code values must contain a sheet ID and question number."
+                    )
+                try:
+                    page_metadata.append(tuple(map(int, qr_parts)))
+                except ValueError as exc:
+                    raise ValueError(
+                        "QR code values must contain numeric sheet and question IDs."
+                    ) from exc
+
+            sheet_ids = [
+                metadata[0]
+                for metadata in page_metadata
+                if metadata is not None
+            ]
+            if not sheet_ids:
+                raise ValueError("The PDF contains no readable sheet and question QR codes.")
+
+            sheet_id = sheet_ids[0]
+            if any(page_sheet_id != sheet_id for page_sheet_id in sheet_ids):
+                raise ValueError("All pages must belong to the same resolution sheet.")
+
+            exam_pdf = getExamCorrectionPdfBySheetId(sheet_id)
+            if exam_pdf is None:
+                exam_pdf = ExamCorrectionPdf(
+                    exam_id=exam_id,
+                    sheet_id=sheet_id,
+                    resolution_pdf_file="pending",
+                )
+                session.add(exam_pdf)
+            else:
+                if exam_pdf.resolution_pdf_file:
+                    replaced_file_paths.append(Path(exam_pdf.resolution_pdf_file))
+                existing_questions = session.query(QuestionCorrection).filter_by(
+                    exam_correction_pdf_id=exam_pdf.id,
+                ).all()
+                for existing_question in existing_questions:
+                    if existing_question.page_pdf_file:
+                        replaced_file_paths.append(Path(existing_question.page_pdf_file))
+
+                session.query(QuestionCorrection).filter_by(
+                    exam_correction_pdf_id=exam_pdf.id,
+                ).delete(synchronize_session="fetch")
+
             session.flush()
 
-            original_path = exam_directory / "scan-{}-{}".format(upload_token, safe_filename)
+            original_path = (exam_directory / "scan-{}-{}".format(upload_token, safe_filename)).resolve()
             source_pdf.save(original_path)
             saved_paths.append(original_path)
             exam_pdf.resolution_pdf_file = str(original_path)
             
-            pages = process_student_answers.split_pdf_into_pages(source_pdf)
-            process_student_answers.cover_qr_codes_with_gray_squares(pages)
-
-            for page_index, page_document in enumerate(pages[1:], start=1):
-                question_number = page_index
-                page_path = exam_directory / (
-                    "scan-{}-question-{}.pdf".format(
-                        upload_token,
-                        question_number,
-                    )
-                )
+            for page_document, metadata in zip(pages, page_metadata):
+                if metadata is None:
+                    continue
+                _, question_number = metadata
+                if question_number == 0:
+                    continue
+                page_path = (exam_directory/ "scan-{}-question-{}.pdf".format(upload_token,question_number)).resolve()
                 page_document.save(page_path)
                 saved_paths.append(page_path)
                 session.add(
@@ -204,6 +312,16 @@ def upload_pdf():
                 )
 
             session.commit()
+            saved_paths.clear()
+            for replaced_path in set(replaced_file_paths):
+                try:
+                    resolved_path = replaced_path.resolve()
+                    resolved_path.relative_to(FILES_DIRECTORY.resolve())
+                    resolved_path.unlink(missing_ok=True)
+                except Exception as ex:
+                    app.logger.exception(
+                        "Could not remove replaced correction file: %s, because: %s", resolved_path, ex)
+
             flash("Uploaded and split {} pages.".format(source_pdf.page_count), "success")
         except Exception:
             session.rollback()
@@ -223,7 +341,7 @@ def upload_pdf():
     return render_template("uploadExamResolution.html", pdfs=pdfs)
 
 
-@app.route("/assigned")
+@app.route("/correction/assigned")
 def assigned_resolutions():
     assignment_map = {
         (row.exam_id, row.question_number): row.prof_id
@@ -232,7 +350,7 @@ def assigned_resolutions():
     return render_template("listAssignedQuestions.html", questions=listQuestionCorrections(), assignments=assignment_map)
 
 
-@app.route("/questions/<int:correction_id>", methods=["GET", "POST"])
+@app.route("/correction/questions/<int:correction_id>", methods=["GET", "POST"])
 def correct_question(correction_id):
     correction = getQuestionCorrectionById(correction_id)
     if correction is None:
@@ -241,7 +359,7 @@ def correct_question(correction_id):
     if request.method == "POST":
         try:
             grade = float(request.form["grade"])
-            if grade < 0 or grade > 20:
+            if grade < 0 or grade > MAX_QUESTION_GRADE:
                 raise ValueError
         except (ValueError):
             flash("Enter a valid grade between 0 and 20.", "danger")
@@ -249,6 +367,7 @@ def correct_question(correction_id):
         correction.grade = grade
         correction.evaluated = True
         session.commit()
+        check_grades_and_send(correction.exam_correction_pdf_id)
         flash("Grade saved.", "success")
         return redirect(url_for("correct_question", correction_id=correction_id))
 
@@ -259,7 +378,7 @@ def correct_question(correction_id):
     return render_template("correctQuestion.html", correction=correction, professor_id=assignment.prof_id if assignment else None)
 
 
-@app.route("/questions/<int:correction_id>/page")
+@app.route("/correction/questions/<int:correction_id>/page")
 def correction_page(correction_id):
     correction = getQuestionCorrectionById(correction_id)
     if correction is None:
@@ -270,17 +389,17 @@ def correction_page(correction_id):
         as_attachment=False,
     )
 
-@app.route("/corrected")
+@app.route("/correction/corrected")
 def corrected_answers():
     questions = getQuestionCorrectionsByEvaluated(True)
     return render_template("listCorrectedQuestion.html", questions=questions)
 
-@app.route("/scans")
+@app.route("/correction/scans")
 def exam_scans():
     questions = listQuestionCorrections()
     return render_template("listExamScans.html", questions=questions)
 
-@app.route("/pdfs/<int:pdf_id>/original")
+@app.route("/correction/pdfs/<int:pdf_id>/original")
 def original_exam_pdf(pdf_id):
     exam_pdf = getExamCorrectionPdfById(pdf_id)
     if exam_pdf is None:

@@ -27,13 +27,13 @@ class ResolutionSheet(Base):
     __tablename__ = 'resolution_sheet'
     id = Column(Integer, primary_key=True)
     exam_id = Column(Integer)
-    sheets_pdf_file_name = Column(String)
+    sheet_pdf_file_name = Column(String)
     def __repr__(self):
-        return "<ResolutionSheet(id=%d exam_id=%d, sheets_pdf_file_name='%s')>" % (
-                                self.id, self.exam_id, self.sheets_pdf_file_name)
+        return "<ResolutionSheet(id=%d exam_id=%d, sheet_pdf_file_name='%s')>" % (
+                                self.id, self.exam_id, self.sheet_pdf_file_name)
 
-def newResolutionSheet(exam_id, sheets_pdf_file_name):
-    resolution_sheet = ResolutionSheet(exam_id = exam_id, sheets_pdf_file_name = sheets_pdf_file_name)
+def newResolutionSheet(exam_id, sheet_pdf_file_name):
+    resolution_sheet = ResolutionSheet(exam_id = exam_id, sheet_pdf_file_name = sheet_pdf_file_name)
     session.add(resolution_sheet)
     session.commit()
 
@@ -49,41 +49,47 @@ session = Session()
 from flask import Flask, jsonify, render_template, request, send_from_directory, flash
 from flaskext.xmlrpc import XMLRPCHandler
 import generate_resolution_sheets
+from uuid import uuid4
 app = Flask(__name__)
 
 handler = XMLRPCHandler('RPC')
 handler.connect(app, '/RPC')
      
-@app.route("/")
+@app.route("/printing")
 def index():
     resolution_sheets = getAllResolutionSheets()
     return render_template("index.html", resolution_sheets=resolution_sheets)   
 
 @handler.register
-def print_resolution_sheets(exam_id, exam_question_count, enrolled_student_count):
-    merged = pymupdf.open()
-    documents = []
-    output_dir = Path(__file__).resolve().parent / "resolution_sheets"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    output_path = output_dir / "exam-{}-{}.pdf".format(
-        exam_id,
-        datetime.datetime.now().strftime("%Y-%m-%dT%H.%M.%S"),
-    )
-
+def print_resolution_sheets(exam_id, exam_course, enrolled_student_count):
     output = True
     try:
+        documents = []
         for _ in range(enrolled_student_count):
-            document = generate_resolution_sheets.main()
+            service_dir = Path(__file__).resolve().parent
+            output_dir = service_dir / "resolution_sheets"
+            output_dir.mkdir(parents=True, exist_ok=True)
+            output_path = output_dir / "exam-{}-{}.pdf".format(
+                exam_id,
+                uuid4().hex,
+            )
+            relative_output_path = output_path.relative_to(service_dir)
+            resolution_sheet = ResolutionSheet(
+                exam_id=exam_id,
+                sheet_pdf_file_name=relative_output_path.as_posix(),
+            )
+            session.add(resolution_sheet)
+            session.flush()
+            document = generate_resolution_sheets.main(exam_course, resolution_sheet.id)
             documents.append(document)
-            merged.insert_pdf(document)
+            document.save(output_path)
 
-        merged.save(output_path)
-        newResolutionSheet(exam_id, str(output_path))
+            session.commit()
     except Exception as e:
+        session.rollback()
         flash("Error generating resolution sheets: {}".format(e), "danger")
         output = False
     finally:
-        merged.close()
         for document in documents:
             document.close()
 

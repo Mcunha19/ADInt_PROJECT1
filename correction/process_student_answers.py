@@ -71,14 +71,15 @@ def print_qr_code_values(page_documents: list[pymupdf.Document]) -> None:
 
 def cover_qr_codes_with_gray_squares(
 	page_documents: list[pymupdf.Document],
-) -> None:
+) -> list[list[str]]:
 	"""Overlay a gray square on each QR code detected in the pages.
 
 	Args:
 		page_documents: One-page PDF documents to scan and modify.
 
 	Returns:
-		None. The supplied page documents are modified in place.
+		The unique decoded QR values for each page. The supplied page documents
+		are also modified in place.
 
 	The square is slightly larger than the detected QR code and is drawn
 	directly onto each page. Documents with no detected QR codes are unchanged.
@@ -86,25 +87,36 @@ def cover_qr_codes_with_gray_squares(
 	# Use OpenCV's QR code detector to find QR codes in the pages.
 	detector = cv2.QRCodeDetector()
 	gray = (0.5, 0.5, 0.5)
+	page_qr_values = []
 
 	for page_document in page_documents:
 		page = page_document[0]
-		# Get a high-resolution pixmap of the page to detect QR codes accurately.
-		pixmap = page.get_pixmap(
-			matrix=pymupdf.Matrix(2, 2),
-			colorspace=pymupdf.csRGB,
-			alpha=False,
-		)
-		# Convert the pixmap to a NumPy array and then to grayscale for QR detection.
-		image = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(
-			pixmap.height,
-			pixmap.width,
-			3,
-		)
-		# Convert the RGB image to grayscale for QR code detection.
-		grayscale = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
-		# Detect QR codes and get their corner points.
-		_, _, points, _ = detector.detectAndDecodeMulti(grayscale)
+		for scale in (2, 3, 6):
+			# Render at higher resolutions only when earlier attempts cannot decode a QR code.
+			pixmap = page.get_pixmap(
+				matrix=pymupdf.Matrix(scale, scale),
+				colorspace=pymupdf.csRGB,
+				alpha=False,
+			)
+			# Convert the pixmap to a numpy array and then to grayscale for QR detection.
+			image = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(
+				pixmap.height,
+				pixmap.width,
+				3,
+			)
+			# Convert the RGB image to grayscale for QR code detection.
+			grayscale = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+			# Detect QR codes, their values, and their corner points.
+			_, values, points, _ = detector.detectAndDecodeMulti(grayscale)
+			if values is not None and any(value and value.strip() for value in values):
+				break
+
+		page_qr_values.append(sorted({
+			value.strip()
+			for value in (values if values is not None else ())
+			if value and value.strip()
+		}))
+
 		if points is None:
 			continue
 
@@ -130,6 +142,8 @@ def cover_qr_codes_with_gray_squares(
 				fill=gray,
 				overlay=True,
 			)
+
+	return page_qr_values
 
 
 def main():

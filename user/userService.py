@@ -102,16 +102,16 @@ session = Session()
 from flask import Flask, render_template, request, jsonify
 app = Flask(__name__)
      
-@app.route("/")
+@app.route("/user")
 def index():
     return render_template("index.html")
 
-@app.route("/listUsers", methods=['GET'])
+@app.route("/user/listUsers", methods=['GET'])
 def listUsers():
     users = session.query(User).all()
     return render_template("listUsers.html", users=users)
 
-@app.route("/addUser", methods=['GET', 'POST'])
+@app.route("/user/addUser", methods=['GET', 'POST'])
 def addUser():
     if request.method == 'POST':
         username = request.form['username']
@@ -125,7 +125,7 @@ def addUser():
             newUserRole(user_id=session.query(User).filter(User.username == username).first().id, role_id=session.query(Role).filter(Role.name == role).first().id)
     return render_template("addUser.html")
 
-@app.route("/addBulkUsers", methods=['GET', 'POST'])
+@app.route("/user/addBulkUsers", methods=['GET', 'POST'])
 def addBulkUsers():
     if request.method == 'POST':
         uploaded_file = request.files["csv_file"]
@@ -135,7 +135,7 @@ def addBulkUsers():
         session.commit()
     return render_template("addBulkUsers.html")
 
-@app.route("/api/authenticate/local", methods=['POST'])
+@app.route("/user/api/authenticate/local", methods=['POST'])
 def authenticate_local():
     username = request.json.get("username")
     user = session.query(User).filter(User.username == username).first()
@@ -154,7 +154,7 @@ def authenticate_local():
         "roles": [role.name for role in user.roles]
         }), 200
 
-@app.route("/api/authenticate/oauth/<issuer>", methods=['POST'])
+@app.route("/user/api/authenticate/oauth/<issuer>", methods=['POST'])
 def authenticate_issuer(issuer):
     subject = request.json.get("subject")
     oauth_identity = session.query(OAuthIdentity).filter(OAuthIdentity.issuer == issuer, OAuthIdentity.subject == subject).first()
@@ -170,7 +170,7 @@ def authenticate_issuer(issuer):
         "roles": [role.name for role in user.roles]
         }), 200
 
-@app.route("/api/user/<int:user_id>", methods=["GET"])
+@app.route("/user/api/user/<int:user_id>", methods=["GET"])
 def get_user_profile(user_id):
     user = session.query(User).filter(User.id == user_id).first()
     if user is None:

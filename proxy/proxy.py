@@ -1,7 +1,10 @@
+import html
 import json
 import os
+import re
+from uuid import uuid4
 
-from flask import Flask, Response, flash, redirect, render_template, request, url_for, abort
+from flask import Flask, Response, flash, g, redirect, render_template, request, session, url_for, abort
 from flask_login import LoginManager, UserMixin, current_user, login_required, login_user, logout_user
 from oauthlib.oauth2 import WebApplicationClient
 import requests
@@ -17,8 +20,15 @@ from log_client import *
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY") or os.urandom(24)
 
-USER_SERVICE_URL = "http://127.0.0.1:8000"
+@app.before_request
+def assign_tracking_id():
+    tracking_id = session.get("tracking_id")
+    if tracking_id is None:
+        tracking_id = request.headers.get("X-Tracking-ID") or uuid4().hex
+        session["tracking_id"] = tracking_id
+    g.tracking_id = tracking_id
 
+USER_SERVICE_URL = "http://127.0.0.1:8000"
 
 class SessionUser(UserMixin):
     def __init__(self, user_id: int, username, name, roles):
@@ -51,11 +61,12 @@ def get_session_user(user_id):
     try:
         response = logged_request(
             method="GET",
-            url="{}/api/user/{}".format(USER_SERVICE_URL, user_id),
+            url="{}/user/api/user/{}".format(USER_SERVICE_URL, user_id),
             client="Proxy",
             server="UserService",
             user_id=None,
             resource="User",
+            headers={"X-Tracking-ID": g.tracking_id},
             timeout=5,
         )
     except requests.RequestException:
@@ -105,11 +116,12 @@ def login_local():
     try:
         response = logged_request(
             method="POST",
-            url=USER_SERVICE_URL + "/api/authenticate/local",
+            url=USER_SERVICE_URL + "/user/api/authenticate/local",
             client="Proxy",
             server="UserService",
             user_id=None,
             resource="User",
+            headers={"X-Tracking-ID": g.tracking_id},
             json={"username": username, "password": password},
             timeout=5,
         )
@@ -161,7 +173,7 @@ def fenix_callback():
         server="Fenix",
         user_id=None,
         resource="User",
-        headers=headers,
+        headers={**headers, "X-Tracking-ID": g.tracking_id},
         data=body,
         auth=(FENIX_CLIENT_ID, FENIX_CLIENT_SECRET),
         timeout=5,
@@ -177,7 +189,7 @@ def fenix_callback():
         server="Fenix",
         user_id=None,
         resource="User",
-        headers=headers,
+        headers={**headers, "X-Tracking-ID": g.tracking_id},
         data=body,
         timeout=5,
     )
@@ -186,11 +198,12 @@ def fenix_callback():
         try:
             user_service_response = logged_request(
                 method="POST",
-                url=USER_SERVICE_URL + "/api/authenticate/oauth/fenix",
+                url=USER_SERVICE_URL + "/user/api/authenticate/oauth/fenix",
                 client="Proxy",
                 server="Fenix",
                 user_id=None,
                 resource="User",
+                headers={"X-Tracking-ID": g.tracking_id},
                 json={"subject": username},
                 timeout=5,
             )
@@ -285,7 +298,7 @@ def proxy_service(service, path):
     print("PATH: " + request.path)
     authorize_proxy_request()
 
-    url = service_url + ("/" + path if path else "/")
+    url = service_url + ("/" + service + "/" + path if path else "/")
     files = {
         name: (file.filename, file.stream, file.mimetype)
         for name, file in request.files.items()
@@ -301,7 +314,10 @@ def proxy_service(service, path):
             params=request.args,
             data=request.form,
             files=files or None,
-            headers={"X-Forwarded-Prefix": "/" + service},
+            headers={
+                "X-Forwarded-Prefix": "/" + service,
+                "X-Tracking-ID": g.tracking_id,
+            },
             timeout=30,
             allow_redirects=False,
         )

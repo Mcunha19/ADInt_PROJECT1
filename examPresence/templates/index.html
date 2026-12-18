@@ -42,7 +42,7 @@
                     Choose an exam, enter the student ID and scan the resolution sheet QR code.
                 </p>
 
-                <form method="post" action="{{ url_for('register_attendance') }}" class="row g-3">
+                <div id="attendance-fields" class="row g-3">
                     <div class="col-12">
                         <label class="form-label" for="exam-id">Exam</label>
                         <select class="form-select" id="exam-id" name="exam_id" required {% if not exams %}disabled{% endif %}>
@@ -109,16 +109,24 @@
                     </div>
 
                     <div class="col-12 pt-2">
-                        <button class="btn btn-primary" type="submit" {% if not exams %}disabled{% endif %}>
+                        <button
+                            class="btn btn-primary"
+                            id="register-attendance"
+                            type="button"
+                            data-url="{{ url_for('register_attendance') }}"
+                            {% if not exams %}disabled{% endif %}
+                        >
                             Register attendance
                         </button>
                     </div>
-                </form>
+                    <div class="col-12" id="registration-response" role="status" aria-live="polite" hidden></div>
+                </div>
             </div>
         </div>
     </div>
 </div>
 
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script>
     const scanButton = document.getElementById("start-scan");
@@ -129,6 +137,8 @@
     const sheetIdInput = document.getElementById("resolution-sheet-id");
     const scanStatus = document.getElementById("scan-status");
     const dateInput = document.getElementById("attendance-date");
+    const attendanceFields = $("#attendance-fields");
+    const registrationResponse = $("#registration-response");
     let cameraStream = null;
     let scanning = false;
 
@@ -144,6 +154,11 @@
         scanButton.textContent = "Scan QR code";
     }
 
+    function extractSheetId(qrValue) {
+        const [sheetId] = qrValue.trim().split(/\s+/);
+        return sheetId;
+    }
+
     async function readQrCode(detector) {
         if (!scanning) {
             return;
@@ -153,7 +168,7 @@
             if (detector) {
                 const codes = await detector.detect(video);
                 if (codes.length > 0 && codes[0].rawValue) {
-                    sheetIdInput.value = codes[0].rawValue;
+                    sheetIdInput.value = extractSheetId(codes[0].rawValue);
                     scanStatus.textContent = "QR code scanned.";
                     stopScanner();
                     return;
@@ -172,7 +187,7 @@
                     inversionAttempts: "attemptBoth"
                 });
                 if (code && code.data) {
-                    sheetIdInput.value = code.data;
+                    sheetIdInput.value = extractSheetId(code.data);
                     scanStatus.textContent = "QR code scanned.";
                     stopScanner();
                     return;
@@ -246,6 +261,29 @@
         .toISOString()
         .slice(0, 16);
 
-    document.querySelector("form").addEventListener("submit", stopScanner);
+    $("#register-attendance").on("click", function () {
+        stopScanner();
+        $.ajax({
+            url: $(this).data("url"),
+            type: "POST",
+            data: attendanceFields.find(":input").serialize(),
+            dataType: "json"
+        }).done(function (response) {
+            registrationResponse
+                .removeClass("alert-danger")
+                .addClass("alert alert-success")
+                .text(response.message)
+                .prop("hidden", false);
+        }).fail(function (xhr) {
+            const message = xhr.responseJSON && xhr.responseJSON.error
+                ? xhr.responseJSON.error
+                : "Could not register attendance.";
+            registrationResponse
+                .removeClass("alert-success")
+                .addClass("alert alert-danger")
+                .text(message)
+                .prop("hidden", false);
+        });
+    });
 </script>
 {% endblock %}

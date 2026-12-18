@@ -10,13 +10,13 @@
             <tr>
                 <td>{{ item.course }}</td>
                 <td>{{ item.date }}</td>
-                <td>{{ item.grade if item.evaluated else 'Not evaluated yet' }}</td>
+                <td>{{ item.grade if item.grade else 'Not evaluated yet' }}</td>
                 <td class="text-nowrap">
                     <a href="{{ url_for('correction_page', correction_id=item.id) }}">View sheet</a>
                 </td>
             </tr>
         {% else %}
-                <tr><td colspan="5" class="text-secondary">No exam scans available.</td></tr>
+                <tr><td colspan="4" class="text-secondary">No grades available.</td></tr>
         {% endfor %}
         </tbody>
     </table>

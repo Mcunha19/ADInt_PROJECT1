@@ -4,8 +4,19 @@
 <h1 class="h3 mb-3">Order resolution sheets</h1>
 <form action="{{ url_for('orderPrintingSheets') }}" method="post" class="row g-3 align-items-end" style="max-width: 640px">
     <div class="col-sm-8">
-        <label class="form-label" for="exam-id">Exam ID</label>
-        <input class="form-control" id="exam-id" type="number" name="examId" min="1" step="1" required>
+        <label class="form-label" for="exam-id">Exam</label>
+        <select class="form-select" id="exam-id" name="examId" required
+                onchange="this.form.elements['examCourse'].value = this.selectedOptions[0].dataset.courseName">
+            <option value="" disabled {% if exam_id is not defined %}selected{% endif %}>Choose an exam</option>
+            {% for exam in exams %}
+                <option value="{{ exam.id }}" data-course-name="{{ exam.course_name }}" {% if exam_id is defined and exam_id == exam.id %}selected{% endif %}>
+                    {{ exam.course_name }} - {{ exam.date.strftime('%Y-%m-%d %H:%M') if exam.date else 'Date not set' }} (ID {{ exam.id }})
+                </option>
+            {% else %}
+                <option value="" disabled>No exams available</option>
+            {% endfor %}
+        </select>
+        <input type="hidden" id="exam-course" name="examCourse" value="{{ exam_course }}">
     </div>
     <div class="col-sm-4"><button class="btn btn-primary" type="submit">Order sheets</button></div>
 </form>

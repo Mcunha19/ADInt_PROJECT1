@@ -23,7 +23,6 @@ Base = declarative_base()
 class Course(Base):
     __tablename__ = "course"
     name = Column(String, primary_key=True)
-
     exams = relationship("Exam", back_populates="course")
 
 
@@ -94,16 +93,16 @@ app = Flask(__name__)
 
 printing_service = xmlrpc_client.ServerProxy("http://localhost:8002/RPC")
      
-@app.route("/")
+@app.route("/admin")
 def index():
     return render_template("index.html")   
 
-@app.route("/listExams", methods=['GET'])
+@app.route("/admin/listExams", methods=['GET'])
 def listExams():
     exams = getExams()
     return render_template("listExams.html", exams=exams)
 
-@app.route("/addExam", methods=['GET', 'POST'])
+@app.route("/admin/addExam", methods=['GET', 'POST'])
 def addExam():
     if request.method == 'POST':
         course_name = request.form["course"].strip()
@@ -111,12 +110,12 @@ def addExam():
         newExam(course_name, date)
     return render_template("addExam.html")
 
-@app.route("/listEnrolledStudents", methods=['GET'])
+@app.route("/admin/listEnrolledStudents", methods=['GET'])
 def listEnrolledStudents():
     enrolled_students = getEnrolledStudents()
     return render_template("listEnrolledStudents.html", enrolled_students=enrolled_students)
 
-@app.route("/addBulkEnrolledStudents", methods=['GET', 'POST'])
+@app.route("/admin/addBulkEnrolledStudents", methods=['GET', 'POST'])
 def addBulkEnrolledStudents():
     if request.method == 'POST':
         uploaded_file = request.files["csv_file"]
@@ -131,18 +130,19 @@ def addBulkEnrolledStudents():
         session.commit()
     return render_template("addBulkEnrolledStudents.html")
 
-@app.route("/orderPrintingSheets", methods=['GET', 'POST'])
+@app.route("/admin/orderPrintingSheets", methods=['GET', 'POST'])
 def orderPrintingSheets():
     if request.method == 'POST':
         exam_id = request.form['examId']
-        exam_question_count = 4
+        exam_course = request.form['examCourse']
+        #exam_question_count = 4
         enrolled_student_count = countEnrolledStudentsByExamId(exam_id)
-        printSuccess = printing_service.print_resolution_sheets(exam_id, exam_question_count, enrolled_student_count)
+        printSuccess = printing_service.print_resolution_sheets(exam_id, exam_course, enrolled_student_count)
         print(f"Printing resolution sheets for exam {exam_id} with {enrolled_student_count} students: {'Success' if printSuccess else 'Failure'}")
-        return render_template("orderPrintingSheets.html", printSuccess=printSuccess, exam_id=exam_id)
-    return render_template("orderPrintingSheets.html")
+        return render_template("orderPrintingSheets.html", exams=getExams(), printSuccess=printSuccess, exam_id=exam_id)
+    return render_template("orderPrintingSheets.html", exams=getExams())
 
-@app.route("/api/exam/<int:exam_id>", methods=["GET"])
+@app.route("/admin/api/exam/<int:exam_id>", methods=["GET"])
 def get_exam_by_id(exam_id):
     exam = session.query(Exam).filter(Exam.id == exam_id).first()
     if exam is None:
@@ -153,7 +153,7 @@ def get_exam_by_id(exam_id):
         "date": exam.date,
     }), 200
 
-@app.route("/api/exams", methods=["GET"])
+@app.route("/admin/api/exams", methods=["GET"])
 def get_exams():
     exams = session.query(Exam).all()
     return jsonify([{
@@ -162,7 +162,7 @@ def get_exams():
         "date": exam.date,
     } for exam in exams]), 200
 
-@app.route("/api/enrolledStudent/<int:user_id>/<int:exam_id>", methods=["GET"])
+@app.route("/admin/api/enrolledStudent/<int:user_id>/<int:exam_id>", methods=["GET"])
 def get_enrolled_student(user_id, exam_id):
     enrolled_student = session.query(EnrolledStudent).filter(EnrolledStudent.user_id == user_id, EnrolledStudent.exam_id == exam_id).first()
     if enrolled_student is None:

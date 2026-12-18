@@ -1,6 +1,7 @@
 import logging
 from typing import Optional
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 import requests
 
@@ -18,6 +19,7 @@ def send_access_log(
     status_code: Optional[int] = None,
     user_id: Optional[int] = None,
     resource: Optional[str] = None,
+    tracking_id: Optional[str] = None,
 ) -> bool:
     event = {
         "client": client,
@@ -27,11 +29,12 @@ def send_access_log(
         "status_code": status_code,
         "user_id": user_id,
         "resource": resource,
+        "tracking_id": tracking_id,
     }
 
     try:
         response = requests.post(
-            LOG_SERVICE_URL + "/api/log",
+            LOG_SERVICE_URL + "/log/api/log",
             json=event,
             timeout=LOG_REQUEST_TIMEOUT,
         )
@@ -60,6 +63,9 @@ def logged_request(
     **request_kwargs,
 ):
     endpoint = urlsplit(url).path or "/"
+    headers = request_kwargs.get("headers") or {}
+    tracking_id = headers.get("X-Tracking-ID") or uuid4().hex
+    request_kwargs["headers"] = {**headers, "X-Tracking-ID": tracking_id}
 
     try:
         response = requests.request(method, url, **request_kwargs)
@@ -72,6 +78,7 @@ def logged_request(
             status_code=None,
             user_id=user_id,
             resource=resource,
+            tracking_id=tracking_id,
         )
         raise
 
@@ -83,5 +90,6 @@ def logged_request(
         status_code=response.status_code,
         user_id=user_id,
         resource=resource,
+        tracking_id=tracking_id,
     )
     return response

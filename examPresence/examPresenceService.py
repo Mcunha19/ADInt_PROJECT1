@@ -1,19 +1,15 @@
-import pymupdf
 from sqlalchemy import create_engine
-#from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import declarative_base
-from sqlalchemy import Column, Integer, String, DateTime, Boolean, Float
-from sqlalchemy import ForeignKey
-from sqlalchemy.orm import relationship
+from sqlalchemy import Column, Integer, DateTime, UniqueConstraint
+from sqlalchemy.exc import IntegrityError
 
 import datetime
 from sqlalchemy.orm import sessionmaker
 import os
-from pathlib import Path
 import requests
 
 #SLQ access layer initialization
-DATABASE_FILE = "printingDB.sqlite"
+DATABASE_FILE = "examPresenceDB.sqlite"
 db_exists = False
 if os.path.exists(DATABASE_FILE):
     db_exists = True
@@ -26,6 +22,8 @@ Base = declarative_base()
 #Declaration of data
 class StudentExamAttendance(Base):
     __tablename__ = 'resolution_sheet'
+    __table_args__ = (
+        UniqueConstraint("student_id", "exam_id", name="uq_student_exam_attendance"),)
     id = Column(Integer, primary_key=True)
     student_id = Column(Integer)
     exam_id = Column(Integer)
@@ -49,52 +47,56 @@ Base.metadata.create_all(engine) #Create tables for the data models
 Session = sessionmaker(bind=engine)
 session = Session()
 
-from flask import Flask, jsonify, render_template, request, send_from_directory, flash, abort
+from flask import Flask, jsonify, render_template, request, send_from_directory, flash
 app = Flask(__name__)
 
 USER_SERVICE_URL = "http://127.0.0.1:8000"
 ADMIN_SERVICE_URL = "http://127.0.0.1:8001"
 
-@app.route("/")
+@app.route("/examPresence")
 def index():
     exams = requests.get(
-        "{}/api/exams".format(ADMIN_SERVICE_URL),
+        "{}/admin/api/exams".format(ADMIN_SERVICE_URL),
         timeout=5,
     )
     return render_template("index.html", exams=exams.json())
 
-@app.route("/registerAttendance", methods=['POST'])   
+@app.route("/examPresence/registerAttendance", methods=['POST'])   
 def register_attendance():
     student_id = request.form['student_id']
     exam_id = request.form['exam_id']
     resolution_sheet_id = request.form['resolution_sheet_id']
-    date = request.form['date']
+    date = datetime.datetime.fromisoformat(request.form['date'])
 
     response = requests.get(
-        "{}/api/user/{}".format(USER_SERVICE_URL, student_id),
+        "{}/user/api/user/{}".format(USER_SERVICE_URL, student_id),
         timeout=5,
     )
 
     if response.status_code != 200:
-        abort(503, description="Could not load user profile.")
+        return jsonify({"error": "Could not load user profile."}), 503
 
     response = requests.get(
-        "{}/api/exam/{}".format(ADMIN_SERVICE_URL, exam_id),
-        timeout=5,
-    )
-    
-    if response.status_code != 200:
-        abort(503, description="Could not load the specified exam.")
-
-    response = requests.get(
-        "{}/api/enrolledStudent/{}/{}".format(USER_SERVICE_URL, student_id, exam_id),
+        "{}/admin/api/exam/{}".format(ADMIN_SERVICE_URL, exam_id),
         timeout=5,
     )
     
     if response.status_code != 200:
-        abort(503, description="Student is not enrolled in the specified exam.")
+        return jsonify({"error": "Could not load the specified exam."}), 503
 
-    newStudentExamAttendance(student_id=student_id, exam_id=exam_id, resolution_sheet_id=resolution_sheet_id, date=date)
+    response = requests.get(
+        "{}/admin/api/enrolledStudent/{}/{}".format(ADMIN_SERVICE_URL, student_id, exam_id),
+        timeout=5,
+    )
+    
+    if response.status_code != 200:
+        return jsonify({"error": "Student is not enrolled in the specified exam."}), 503
+    try:
+        newStudentExamAttendance(student_id=student_id, exam_id=exam_id, resolution_sheet_id=resolution_sheet_id, date=date)
+        return jsonify({"message": "Attendance registered successfully."}), 201
+    except IntegrityError:
+        session.rollback()
+        return jsonify({"error": "Attendance already registered for this student and exam."}), 409
 
 
 if __name__ == "__main__":

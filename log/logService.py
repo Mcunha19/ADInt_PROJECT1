@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
 from typing import Optional
+from uuid import uuid4
 
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import BadRequest
@@ -31,6 +32,7 @@ class AccessEvent:
         user_id: Optional[int] = None,
         resource: Optional[str] = None,
         timestamp: Optional[str] = None,
+        tracking_id: Optional[str] = None,
     ):
         self.client = client
         self.server = server
@@ -40,6 +42,7 @@ class AccessEvent:
         self.user_id = user_id
         self.resource = resource
         self.timestamp = timestamp
+        self.tracking_id = tracking_id
         if self.timestamp is None:
             self.timestamp = (
                 datetime.now(timezone.utc)
@@ -67,13 +70,14 @@ class AccessEvent:
                 "status_code": self.status_code,
                 "user_id": self.user_id,
                 "resource": self.resource,
+                "tracking_id": self.tracking_id,
             },
             ensure_ascii=False,
             allow_nan=False,
         ) + "\n"
 
 
-@app.route("/api/log", methods=["POST"])
+@app.route("/log/api/log", methods=["POST"])
 def append_log():
     try:
         data = request.get_json()

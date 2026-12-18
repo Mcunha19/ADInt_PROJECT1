@@ -28,3 +28,13 @@ NÃO ESQUECER DE ADICIONAR DISCIPLINAS AOS PROFS E OS EXAMES SO PODEM SER CORRIG
 
 
 ProxyTest!2026
+
+O que falta:
+//Introduzir request_id no logService;
+Verificar nome de todas as bases de dados
+Terminar gradeService e calcular nota do exame;
+Criar Dashboard
+Verificar páginas em falta no scan da resolutionsheet
+Validar sheet_id durante o registo da presença
+Acertar a configuração dos endpoints (endpoint_policies)
+Alterar request na examPresence
