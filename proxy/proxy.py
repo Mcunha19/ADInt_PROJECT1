@@ -244,6 +244,7 @@ SERVICES = {
     "printing": "http://127.0.0.1:8002",
     "correction": "http://127.0.0.1:8003",
     "examPresence": "http://127.0.0.1:8004",
+    "grade": "http://127.0.0.1:8005"
 }
 
 endpoint_map = Map([
@@ -298,7 +299,7 @@ def proxy_service(service, path):
     print("PATH: " + request.path)
     authorize_proxy_request()
 
-    url = service_url + ("/" + service + "/" + path if path else "/")
+    url = service_url + "/" + service + ("/" + path if path else "")
     files = {
         name: (file.filename, file.stream, file.mimetype)
         for name, file in request.files.items()
@@ -317,6 +318,7 @@ def proxy_service(service, path):
             headers={
                 "X-Forwarded-Prefix": "/" + service,
                 "X-Tracking-ID": g.tracking_id,
+                "X-User-ID": str(current_user.id) if current_user.is_authenticated else None
             },
             timeout=30,
             allow_redirects=False,

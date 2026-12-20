@@ -1,0 +1,43 @@
+{% extends 'layout.html' %}
+
+{% block content %}
+<h1 class="h3 mb-3">Courses</h1>
+
+<form method="post" class="row g-3 align-items-end mb-4">
+    <div class="col-md-6">
+        <label class="form-label" for="course-name">Course name</label>
+        <input class="form-control" id="course-name" name="course_name" type="text" required>
+    </div>
+    <div class="col-md-3">
+        <button class="btn btn-primary" type="submit">Add course</button>
+    </div>
+</form>
+
+<h2 class="h5">Course assignments</h2>
+<form method="post" class="row g-3 align-items-end mb-4">
+    <div class="col-md-4">
+        <label class="form-label" for="professor-id">Professor</label>
+        <select class="form-select" id="professor-id" name="professor_id" required>
+            <option value="" selected disabled>Select professor</option>
+            {% for professor in professors %}
+            <option value="{{ professor.id }}">{{ professor.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-5">
+        <label class="form-label" for="courses">Courses</label>
+        <select class="form-select" id="courses" name="courses" required>
+            {% for course in courses %}
+            <option value="{{ course.name }}">{{ course.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-3">
+        <button class="btn btn-outline-primary" type="submit">Save courses</button>
+    </div>
+</form>
+
+{% if not professors %}
+<p class="text-secondary">No professors found.</p>
+{% endif %}
+{% endblock %}

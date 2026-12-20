@@ -11,7 +11,6 @@
                 <td>{{ item.exam_correction_pdf_id }}</td>
                 <td>{{ item.question_number }}</td>
                 <td>{{ item.grade }}</td>
-                <td><a href="{{ url_for('correct_question', correction_id=item.id) }}">Review</a></td>
             </tr>
         {% else %}
                 <tr><td colspan="4" class="text-secondary">No answers have been corrected yet.</td></tr>

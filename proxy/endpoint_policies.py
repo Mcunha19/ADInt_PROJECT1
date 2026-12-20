@@ -3,54 +3,54 @@ ENDPOINT_POLICIES = [
     {
         "path": "/admin",
         "methods": {"GET"},
-        "roles": {"administrator", "superuser"},
-        "label": "Admin home",
+        "roles": {"administrator"},
+        "label": "Admin DASHBOARD",
         "button": True,
     },
     {
         "path": "/admin/listExams",
         "methods": {"GET"},
-        "roles": {"administrator", "superuser"},
+        "roles": {"administrator"},
         "label": "List exams",
         "button": True,
     },
     {
         "path": "/admin/addExam",
         "methods": {"GET", "POST"},
-        "roles": {"administrator", "superuser"},
+        "roles": {"administrator"},
         "label": "Add exam",
         "button": True,
     },
     {
         "path": "/admin/listEnrolledStudents",
         "methods": {"GET"},
-        "roles": {"administrator", "invigilator", "superuser"},
+        "roles": {"administrator"},
         "label": "List enrolled students",
         "button": True,
     },
     {
         "path": "/admin/addBulkEnrolledStudents",
         "methods": {"GET", "POST"},
-        "roles": {"administrator", "superuser"},
+        "roles": {"administrator"},
         "label": "Import enrolled students",
         "button": True,
     },
     {
         "path": "/admin/orderPrintingSheets",
         "methods": {"GET", "POST"},
-        "roles": {"administrator", "superuser"},
+        "roles": {"administrator"},
         "label": "Order printing sheets",
+        "button": True,
+    },
+    {
+        "path": "/admin/manageCourses",
+        "methods": {"GET", "POST"},
+        "roles": {"administrator"},
+        "label": "Manage courses",
         "button": True,
     },
 
     # User Service web pages
-    {
-        "path": "/user",
-        "methods": {"GET"},
-        "roles": {"superuser"},
-        "label": "User service home",
-        "button": True,
-    },
     {
         "path": "/user/listUsers",
         "methods": {"GET"},
@@ -73,31 +73,11 @@ ENDPOINT_POLICIES = [
         "button": True,
     },
 
-    # User Service APIs are called internally and are not exposed through the proxy.
-    {
-        "path": "/user/api/authenticate/local",
-        "methods": {"POST"},
-        "roles": set(),
-        "button": False,
-    },
-    {
-        "path": "/user/api/authenticate/oauth/<string:issuer>",
-        "methods": {"POST"},
-        "roles": set(),
-        "button": False,
-    },
-    {
-        "path": "/user/api/users/<int:user_id>",
-        "methods": {"GET"},
-        "roles": set(),
-        "button": False,
-    },
-
     # Printing Service
     {
         "path": "/printing",
         "methods": {"GET"},
-        "roles": {"administrator", "superuser"},
+        "roles": {"administrator"},
         "label": "Generated sheets",
         "button": True,
     },
@@ -109,13 +89,6 @@ ENDPOINT_POLICIES = [
     },
 
     # Correction Service
-    {
-        "path": "/correction",
-        "methods": {"GET"},
-        "roles": {"administrator", "professor"},
-        "label": "Correction dashboard",
-        "button": True,
-    },
     {
         "path": "/correction/assignProfessor",
         "methods": {"GET"},
@@ -147,26 +120,26 @@ ENDPOINT_POLICIES = [
     {
         "path": "/correction/assigned",
         "methods": {"GET"},
-        "roles": {"administrator", "professor"},
+        "roles": {"professor"},
         "label": "Questions to correct",
         "button": True,
     },
     {
         "path": "/correction/questions/<int:correction_id>",
         "methods": {"GET", "POST"},
-        "roles": {"administrator", "professor"},
+        "roles": {"professor"},
         "button": False,
     },
     {
         "path": "/correction/questions/<int:correction_id>/page",
         "methods": {"GET"},
-        "roles": {"administrator", "professor"},
+        "roles": {"professor"},
         "button": False,
     },
     {
         "path": "/correction/corrected",
         "methods": {"GET"},
-        "roles": {"administrator", "professor"},
+        "roles": {"professor"},
         "label": "Corrected questions",
         "button": True,
     },
@@ -197,6 +170,21 @@ ENDPOINT_POLICIES = [
         "methods": {"POST"},
         "roles": {"invigilator"},
         "label": "Register exam presence",
+        "button": False,
+    },
+
+    # Grade Service
+    {
+        "path": "/grade",
+        "methods": {"GET"},
+        "roles": {"student"},
+        "label": "My grades",
+        "button": True,
+    },
+    {
+        "path": "/grade/pdf/<int:sheet_id>/original",
+        "methods": {"GET"},
+        "roles": {"student"},
         "button": False,
     },
 ]

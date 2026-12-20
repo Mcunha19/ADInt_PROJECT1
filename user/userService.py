@@ -123,7 +123,10 @@ def addUser():
             newLocalCredential(user_id=session.query(User).filter(User.username == username).first().id, password=password)
         if role is not None and role != "":
             newUserRole(user_id=session.query(User).filter(User.username == username).first().id, role_id=session.query(Role).filter(Role.name == role).first().id)
-    return render_template("addUser.html")
+    return render_template(
+        "addUser.html",
+        role_names=[role.name for role in listRoles()],
+    )
 
 @app.route("/user/addBulkUsers", methods=['GET', 'POST'])
 def addBulkUsers():
@@ -169,6 +172,16 @@ def authenticate_issuer(issuer):
         "name": user.name,
         "roles": [role.name for role in user.roles]
         }), 200
+
+@app.route("/user/api/users/professor", methods=["GET"])
+def get_professors():
+    professors = getUsersByRole("professor")
+    return jsonify([{
+        "id": professor.id,
+        "username": professor.username,
+        "name": professor.name,
+    } for professor in professors]), 200
+
 
 @app.route("/user/api/user/<int:user_id>", methods=["GET"])
 def get_user_profile(user_id):

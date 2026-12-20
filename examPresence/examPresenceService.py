@@ -52,6 +52,7 @@ app = Flask(__name__)
 
 USER_SERVICE_URL = "http://127.0.0.1:8000"
 ADMIN_SERVICE_URL = "http://127.0.0.1:8001"
+PRINTING_SERVICE_URL = "http://127.0.0.1:8002"
 
 @app.route("/examPresence")
 def index():
@@ -91,12 +92,43 @@ def register_attendance():
     
     if response.status_code != 200:
         return jsonify({"error": "Student is not enrolled in the specified exam."}), 503
+
+    response = requests.get(
+        "{}/printing/api/resolutionSheet/{}".format(PRINTING_SERVICE_URL, resolution_sheet_id),
+        timeout=5,
+    )
+    if response.status_code != 200:
+        return jsonify({"error": "Could not validate resolution sheet."}), 503
+
     try:
         newStudentExamAttendance(student_id=student_id, exam_id=exam_id, resolution_sheet_id=resolution_sheet_id, date=date)
         return jsonify({"message": "Attendance registered successfully."}), 201
     except IntegrityError:
         session.rollback()
         return jsonify({"error": "Attendance already registered for this student and exam."}), 409
+
+@app.route("/examPresence/api/student/<int:student_id>", methods=["GET"])
+def get_attendances_by_student(student_id):
+    attendances = session.query(StudentExamAttendance).filter(
+        StudentExamAttendance.student_id == student_id
+    ).all()
+    return jsonify([{
+        "id": attendance.id,
+        "student_id": attendance.student_id,
+        "exam_id": attendance.exam_id,
+        "resolution_sheet_id": attendance.resolution_sheet_id,
+        "date": attendance.date,
+    } for attendance in attendances]), 200
+
+
+@app.route("/examPresence/api/attendances", methods=["GET"])
+def get_all_attendances():
+    attendances = getAllStudentExamAttendances()
+    return jsonify([{
+        "student_id": attendance.student_id,
+        "exam_id": attendance.exam_id,
+        "resolution_sheet_id": attendance.resolution_sheet_id,
+    } for attendance in attendances]), 200
 
 
 if __name__ == "__main__":

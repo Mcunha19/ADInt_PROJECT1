@@ -8,6 +8,7 @@ from sqlalchemy.orm import relationship
 import datetime
 from sqlalchemy.orm import sessionmaker
 import os
+import requests
 
 #SLQ access layer initialization
 DATABASE_FILE = "adminDB.sqlite"
@@ -24,6 +25,12 @@ class Course(Base):
     __tablename__ = "course"
     name = Column(String, primary_key=True)
     exams = relationship("Exam", back_populates="course")
+
+
+class ProfessorCourse(Base):
+    __tablename__ = "professor_course"
+    professor_id = Column(Integer, primary_key=True)
+    course_name = Column(String, ForeignKey("course.name"), primary_key=True)
 
 
 class Exam(Base):
@@ -92,10 +99,109 @@ from flask import Flask, jsonify, redirect, render_template, request, url_for
 app = Flask(__name__)
 
 printing_service = xmlrpc_client.ServerProxy("http://localhost:8002/RPC")
-     
+EXAM_PRESENCE_SERVICE_URL = "http://127.0.0.1:8004"
+CORRECTION_SERVICE_URL = "http://127.0.0.1:8003"
+USER_SERVICE_URL = "http://127.0.0.1:8000"
+
+
+def get_service_data(url):
+    try:
+        response = requests.get(url, timeout=5)
+        if response.status_code == 200:
+            return response.json()
+    except (requests.RequestException, ValueError):
+        pass
+    return None
+
+
+def group_by_exam(rows, key):
+    grouped = {}
+    for row in rows or []:
+        grouped.setdefault(row[key], []).append(row)
+    return grouped
+
+
+def build_dashboard(exams, attendances, scans):
+    enrollments = {}
+    for enrollment in getEnrolledStudents():
+        enrollments.setdefault(enrollment.exam_id, set()).add(enrollment.user_id)
+
+    attendance_by_exam = group_by_exam(attendances, "exam_id")
+    scan_by_exam = group_by_exam(scans, "exam_id")
+    dashboard = []
+
+    for exam in exams:
+        enrolled = enrollments.get(exam.id, set())
+        exam_attendances = attendance_by_exam.get(exam.id, [])
+        attended = {row["student_id"] for row in exam_attendances}
+        exam_scans = [scan for scan in scan_by_exam.get(exam.id, []) if scan["uploaded"]]
+        uploaded = {scan["sheet_id"] for scan in exam_scans}
+        expected = {
+            row["resolution_sheet_id"]
+            for row in exam_attendances
+            if row["resolution_sheet_id"] is not None
+        }
+
+        dashboard.append({
+            "exam": exam,
+            "enrolled": len(enrolled),
+            "attended": len(enrolled & attended) if attendances is not None else None,
+            "absent": len(enrolled - attended) if attendances is not None else None,
+            "missing_sheets": len(expected - uploaded)
+            if attendances is not None and scans is not None else None,
+            "Scans": len(exam_scans)
+            if scans is not None else None,
+            "pending_corrections": sum(len(scan["pending_questions"]) for scan in exam_scans)
+            if scans is not None else None,
+            "corrected_sheets": sum(scan["corrected"] for scan in exam_scans)
+            if scans is not None else None,
+        })
+
+    return dashboard
+
+
 @app.route("/admin")
 def index():
-    return render_template("index.html")   
+    attendances = get_service_data(EXAM_PRESENCE_SERVICE_URL + "/examPresence/api/attendances")
+    scans = get_service_data(CORRECTION_SERVICE_URL + "/correction/api/scan_data")
+
+    return render_template(
+        "index.html",
+        dashboard=build_dashboard(getExams(), attendances, scans),
+        attendance_available=attendances is not None,
+        scans_available=scans is not None,
+    )
+
+@app.route("/admin/manageCourses", methods=['GET', 'POST'])
+def manage_courses():
+    if request.method == 'POST':
+        course_name = request.form.get('course_name', '').strip()
+        if course_name:
+            if session.get(Course, course_name) is None:
+                session.add(Course(name=course_name))
+                session.commit()
+        else:
+            professor_id = int(request.form['professor_id'])
+            course_name = request.form['courses']
+
+            session.query(ProfessorCourse).filter_by(professor_id=professor_id).delete()
+            session.add(ProfessorCourse(
+                professor_id=professor_id,
+                course_name=course_name,
+            ))
+            session.commit()
+
+    professors_response = requests.get(
+        "{}/user/api/users/professor".format(USER_SERVICE_URL),
+        timeout=5,
+    )
+
+    return render_template(
+        "manageCourses.html",
+        courses=session.query(Course).order_by(Course.name).all(),
+        professors=professors_response.json() if professors_response.status_code == 200 else [],
+    )
+
 
 @app.route("/admin/listExams", methods=['GET'])
 def listExams():
@@ -142,6 +248,26 @@ def orderPrintingSheets():
         return render_template("orderPrintingSheets.html", exams=getExams(), printSuccess=printSuccess, exam_id=exam_id)
     return render_template("orderPrintingSheets.html", exams=getExams())
 
+@app.route("/admin/api/validateProfessorCourse/<int:professor_id>/<int:exam_id>", methods=["GET"])
+def validate_professor_course(professor_id, exam_id):
+    exam = session.get(Exam, exam_id)
+    if exam is None:
+        return jsonify({"error": "Exam not found"}), 404
+
+    assignment = session.query(ProfessorCourse).filter_by(
+        professor_id=professor_id,
+        course_name=exam.course_name,
+    ).first()
+    if assignment is None:
+        return jsonify({"error": "Professor is not assigned to this course"}), 409
+
+    return jsonify({
+        "professor_id": professor_id,
+        "exam_id": exam_id,
+        "course_name": exam.course_name,
+    }), 200
+
+
 @app.route("/admin/api/exam/<int:exam_id>", methods=["GET"])
 def get_exam_by_id(exam_id):
     exam = session.query(Exam).filter(Exam.id == exam_id).first()
@@ -172,6 +298,17 @@ def get_enrolled_student(user_id, exam_id):
         "user_id": enrolled_student.user_id,
         "exam_id": enrolled_student.exam_id,
     }), 200
+
+@app.route("/admin/api/enrolledStudent/<int:user_id>", methods=["GET"])
+def get_enrolled_students_by_user(user_id):
+    enrolled_students = session.query(EnrolledStudent).filter(EnrolledStudent.user_id == user_id).all()
+    return jsonify([{
+        "id": enrollment.id,
+        "user_id": enrollment.user_id,
+        "exam_id": enrollment.exam_id,
+        "course_name": enrollment.exam.course_name,
+        "date": enrollment.exam.date,
+    } for enrollment in enrolled_students]), 200
 
 if __name__ == "__main__":
     app.run(host='0.0.0.0', port=8001, debug=True)

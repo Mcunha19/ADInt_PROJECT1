@@ -37,8 +37,8 @@ def newExamGrade(exam_id, sheet_id, grade):
     session.add(grade)
     session.commit()
 
-def listExamGrades():
-    return session.query(ExamGrade).all()
+def listExamGradesOrderedByExamId():
+    return session.query(ExamGrade).order_by(ExamGrade.exam_id.asc()).all()
 
 def getExamGradeBySheet(sheet_id):
     return session.query(ExamGrade).filter_by(
@@ -51,12 +51,11 @@ Base.metadata.create_all(engine) #Create tables for the data models
 Session = sessionmaker(bind=engine)
 session = Session()
 
-from flask import Flask, render_template, request, abort, flash, redirect, send_file, url_for, jsonify
+from flask import Flask, Response, render_template, request, abort, flash, redirect, send_file, url_for, jsonify
 from werkzeug.utils import secure_filename
 import pymupdf
 from pathlib import Path
 from uuid import uuid4
-import process_student_answers
 
 app = Flask(__name__)
      
@@ -72,6 +71,8 @@ MAX_QUESTION_GRADE = 100.0
 GRADE_MULTIPLIER = MAX_GRADE / MAX_QUESTION_GRADE
 
 ADMIN_SERVICE_URL = "http://127.0.0.1:8001"
+EXAM_PRESENCE_SERVICE_URL = "http://127.0.0.1:8004"
+CORRECTION_SERVICE_URL = "http://127.0.0.1:8003"
 
 def get_safe_file_path(path_value):
     path = Path(path_value).resolve()
@@ -80,35 +81,65 @@ def get_safe_file_path(path_value):
     return path
 
 
-@app.route("/gradeService")
+@app.route("/grade")
 def index():
-    grades = listExamGrades()
-    if not grades:
-        return render_template("index.html", exams=[])
-
+    student_id = request.headers.get("X-User-ID", type=int)
+    if student_id is None:
+        abort(401)
     response = requests.get(
-        "{}/admin/api/exams".format(ADMIN_SERVICE_URL),
+        "{}/admin/api/enrolledStudent/{}".format(ADMIN_SERVICE_URL, student_id),
         timeout=5,
     )
     if response.status_code != 200:
-        return jsonify({"error": "Could not load exams from Admin Service."}), 503
+        return jsonify({"error": "Could not load enrollments from Admin Service."}), 503
 
-    exams_by_id = {exam["id"]: exam for exam in response.json()}
+    enrolled_exams = {exam["exam_id"]: exam for exam in response.json()}
+
+    presence_response = requests.get(
+        "{}/examPresence/api/student/{}".format(EXAM_PRESENCE_SERVICE_URL, student_id),
+        timeout=5,
+    )
+    if presence_response.status_code != 200:
+        return jsonify({"error": "Could not load exam presence from Exam Presence Service."}), 503
+
+    attendances = {
+        attendance["exam_id"]: attendance["resolution_sheet_id"]
+        for attendance in presence_response.json()
+    }
+
     exams = []
-    for grade in grades:
-        exam = exams_by_id.get(grade.exam_id)
-        if exam is None:
-            return jsonify({"error": "Exam {} was not found in Admin Service.".format(grade.exam_id)}), 502
+    for exam_id, exam in enrolled_exams.items():
+        sheet_id = attendances.get(exam_id)
+        grade = getExamGradeBySheet(sheet_id) if sheet_id is not None else None
+        if grade is not None and grade.exam_id != exam_id:
+            grade = None
+
         exams.append({
             "course": exam["course_name"],
             "date": exam["date"],
-            "grade": grade.grade,
-            "sheet_id": grade.sheet_id,
+            "grade": grade.grade if grade is not None else None,
+            "sheet_id": sheet_id,
         })
 
-    return render_template("index.html", exams=exams)
+    return render_template("index.html", exams=exams, student_id=student_id)
 
-@app.route("/gradeService/api/calculateGrade", methods=['POST'])
+@app.route("/grade/pdf/<int:sheet_id>/original")
+def original_exam_pdf(sheet_id):
+    try:
+        correction_response = requests.get(
+            "{}/correction/pdf/{}/original".format(CORRECTION_SERVICE_URL, sheet_id),
+            timeout=5,
+        )
+    except requests.RequestException:
+        return jsonify({"error": "Could not load resolution sheet from Correction Service."}), 503
+
+    return Response(
+        correction_response.content,
+        status=correction_response.status_code,
+        content_type=correction_response.headers.get("Content-Type", "application/pdf"),
+    )
+
+@app.route("/grade/api/calculateGrade", methods=['POST'])
 def calculate_grade():
     data = request.get_json()
     questions = data["corrected_questions"]

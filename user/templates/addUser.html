@@ -19,13 +19,13 @@
         <input class="form-control" id="password" name="password" type="password" autocomplete="new-password" required>
     </div>
     <div class="col-12">
-        <label class="form-label" for="roles">Roles</label>
-        <select class="form-select" id="roles" name="roles" multiple required>
+        <label class="form-label" for="role">Role</label>
+        <select class="form-select" id="role" name="role" required>
+            <option value="" selected disabled>Select role</option>
             {% for role in role_names %}
             <option value="{{ role }}">{{ role.replace('_', ' ')|title }}</option>
             {% endfor %}
         </select>
-        <div class="form-text">Hold Ctrl (Windows) or Command (Mac) to select multiple roles.</div>
     </div>
     <div class="col-12"><button class="btn btn-primary" type="submit">Save user</button></div>
 </form>

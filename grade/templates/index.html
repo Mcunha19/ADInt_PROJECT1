@@ -12,7 +12,7 @@
                 <td>{{ item.date }}</td>
                 <td>{{ item.grade if item.grade else 'Not evaluated yet' }}</td>
                 <td class="text-nowrap">
-                    <a href="{{ url_for('correction_page', correction_id=item.id) }}">View sheet</a>
+                    <a href="{{ url_for('original_exam_pdf', sheet_id=item.sheet_id) }}">View scan</a>
                 </td>
             </tr>
         {% else %}

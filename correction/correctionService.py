@@ -128,12 +128,13 @@ Base.metadata.create_all(engine) #Create tables for the data models
 Session = sessionmaker(bind=engine)
 session = Session()
 
-from flask import Flask, render_template, request, abort, flash, redirect, send_file, url_for
+from flask import Flask, jsonify, render_template, request, abort, flash, redirect, send_file, url_for
 from werkzeug.utils import secure_filename
 import pymupdf
 from uuid import uuid4
 import process_student_answers
 from log_client import logged_request
+import requests
 
 app = Flask(__name__)
      
@@ -147,6 +148,7 @@ FILES_DIRECTORY.mkdir(parents=True, exist_ok=True)
 MAX_QUESTION_GRADE = 100.0
 
 GRADE_SERVICE_URL = "http://127.0.0.1:8005"
+ADMIN_SERVICE_URL = "http://127.0.0.1:8001"
 
 def get_safe_file_path(path_value):
     path = Path(path_value).resolve()
@@ -154,28 +156,47 @@ def get_safe_file_path(path_value):
         abort(404)
     return path
 
-def check_grades_and_send(sheet_id):
-    if hasQuestionsForExamCorrectionPdf(sheet_id) and areAllQuestionsEvaluated(sheet_id):
-        exam_pdf = getExamCorrectionPdfById(sheet_id)
-        question_corrections = getQuestionCorrectionsByExamCorrectionPdf(
-            sheet_id
+
+def validate_question_pages(page_metadata):
+    question_numbers = {
+        metadata[1]
+        for metadata in page_metadata
+        if metadata is not None
+    }
+    missing_questions = sorted({1, 2, 3, 4} - question_numbers)
+    if missing_questions:
+        raise ValueError(
+            "Missing resolution sheet pages: {}.".format(
+                ", ".join(map(str, missing_questions))
+            )
         )
-        logged_request(
-            method="POST",
-            url="{}/gradeService/api/calculateGrade".format(GRADE_SERVICE_URL),
-            client="Correction",
-            server="Grade",
-            headers={"X-Tracking-ID": request.headers.get("X-Tracking-ID")},
-            json={
-                "exam_id": exam_pdf.exam_id,
-                "sheet_id": exam_pdf.sheet_id,
-                "corrected_questions": [{
-                        "grade": question.grade    
-                    } for question in question_corrections
-                ],
-            },
-            timeout=30,
-        ).raise_for_status()
+
+def check_grades_and_send(exam_correction_pdf_id):
+    exam_pdf = getExamCorrectionPdfById(exam_correction_pdf_id)
+    if not hasQuestionsForExamCorrectionPdf(exam_correction_pdf_id):
+        return
+    if not areAllQuestionsEvaluated(exam_correction_pdf_id):
+        return
+
+    question_corrections = getQuestionCorrectionsByExamCorrectionPdf(
+        exam_correction_pdf_id
+    )
+    logged_request(
+        method="POST",
+        url="{}/grade/api/calculateGrade".format(GRADE_SERVICE_URL),
+        client="Correction",
+        server="Grade",
+        headers={"X-Tracking-ID": request.headers.get("X-Tracking-ID")},
+        json={
+            "exam_id": exam_pdf.exam_id,
+            "sheet_id": exam_pdf.sheet_id,
+            "corrected_questions": [{
+                    "grade": question.grade
+                } for question in question_corrections
+            ],
+        },
+        timeout=30,
+    ).raise_for_status()
 
 
 @app.route("/correction")
@@ -195,17 +216,56 @@ def assignProfessor():
         prof_id = int(request.form["professor_id"])
         exam_id = int(request.form["exam_id"])
         question_number = int(request.form["question_number"])
-    
-        assignment = getFirstProfessorAssignmentByExamAndQuestion(exam_id, question_number)
-        if assignment is None:
-            newProfessorAssignment(prof_id, exam_id, question_number)
+
+        course_validation_response = requests.get(
+            "{}/admin/api/validateProfessorCourse/{}/{}".format(
+                ADMIN_SERVICE_URL,
+                prof_id,
+                exam_id,
+            ),
+            timeout=5,
+        )
+        if course_validation_response.status_code != 200:
+            try:
+                message = course_validation_response.json().get("error")
+            except ValueError:
+                message = "Could not validate professor course."
+            flash(message or "Could not validate professor course.", "danger")
         else:
-            assignment.prof_id = prof_id
-            session.commit()
-        return redirect(url_for("assignProfessor"))
+            assignment = getFirstProfessorAssignmentByExamAndQuestion(exam_id, question_number)
+            if assignment is None:
+                newProfessorAssignment(prof_id, exam_id, question_number)
+            else:
+                assignment.prof_id = prof_id
+                session.commit()
+            return redirect(url_for("assignProfessor"))
 
     assignments = listProfessorAssignmentsOrdered()
-    return render_template("assignProfessor.html", assignments=assignments)
+    assigned_keys = {
+        (assignment.exam_id, assignment.question_number)
+        for assignment in assignments
+    }
+
+    exams_response = requests.get(
+        "{}/admin/api/exams".format(ADMIN_SERVICE_URL),
+        timeout=5,
+    )
+    if exams_response.status_code != 200:
+        abort(502, description="Could not load exams from Admin Service.")
+
+    unassigned_questions = []
+    for exam in exams_response.json():
+        exam_id = exam["id"]
+        for question_number in (1, 2, 3, 4):
+            key = (exam_id, question_number)
+            if key not in assigned_keys:
+                unassigned_questions.append((exam_id, question_number))
+
+    return render_template(
+        "assignProfessor.html",
+        assignments=assignments,
+        unassigned_questions=unassigned_questions,
+    )
 
 
 @app.route("/correction/upload", methods=["GET", "POST"])
@@ -263,6 +323,8 @@ def upload_pdf():
             sheet_id = sheet_ids[0]
             if any(page_sheet_id != sheet_id for page_sheet_id in sheet_ids):
                 raise ValueError("All pages must belong to the same resolution sheet.")
+
+            validate_question_pages(page_metadata)
 
             exam_pdf = getExamCorrectionPdfBySheetId(sheet_id)
             if exam_pdf is None:
@@ -323,31 +385,36 @@ def upload_pdf():
                         "Could not remove replaced correction file: %s, because: %s", resolved_path, ex)
 
             flash("Uploaded and split {} pages.".format(source_pdf.page_count), "success")
-        except Exception:
+        except Exception as ex:
             session.rollback()
             for path in saved_paths:
                 path.unlink(missing_ok=True)
-            app.logger.exception("Could not process correction PDF")
-            flash("The PDF could not be processed.", "danger")
+            app.logger.exception("Could not process correction PDF:" + str(ex))
+            flash("The PDF could not be processed:" + str(ex), "danger")
         finally:
             for page_document in pages:
                 if not page_document.is_closed:
                     page_document.close()
             if source_pdf is not None:
                 source_pdf.close()
-        return redirect(url_for("upload_pdf"))
-
     pdfs = listExamCorrectionPdfs()
     return render_template("uploadExamResolution.html", pdfs=pdfs)
 
 
 @app.route("/correction/assigned")
 def assigned_resolutions():
+    professor_id = request.headers.get("X-User-ID", type=int)
     assignment_map = {
         (row.exam_id, row.question_number): row.prof_id
-        for row in session.query(ProfessorAssignment).all()
+        for row in session.query(ProfessorAssignment).filter_by(prof_id=professor_id).all()
     }
-    return render_template("listAssignedQuestions.html", questions=listQuestionCorrections(), assignments=assignment_map)
+    questions = [
+    question
+    for question in listQuestionCorrections()
+    if (question.exam_correction_pdf.exam_id, question.question_number)
+    in assignment_map
+    ]
+    return render_template("listAssignedQuestions.html", questions=questions, assignments=assignment_map)
 
 
 @app.route("/correction/questions/<int:correction_id>", methods=["GET", "POST"])
@@ -356,26 +423,41 @@ def correct_question(correction_id):
     if correction is None:
         abort(404)
 
+    assignment = getFirstProfessorAssignmentByExamAndQuestion(
+        exam_id=correction.exam_correction_pdf.exam_id,
+        question_number=correction.question_number,
+    )
+
     if request.method == "POST":
         try:
             grade = float(request.form["grade"])
             if grade < 0 or grade > MAX_QUESTION_GRADE:
                 raise ValueError
         except (ValueError):
-            flash("Enter a valid grade between 0 and 20.", "danger")
-            return redirect(url_for("correct_question", correction_id=correction_id))
-        correction.grade = grade
-        correction.evaluated = True
-        session.commit()
-        check_grades_and_send(correction.exam_correction_pdf_id)
-        flash("Grade saved.", "success")
-        return redirect(url_for("correct_question", correction_id=correction_id))
+            flash("Enter a valid grade between 0 and {}.".format(MAX_QUESTION_GRADE), "danger")
+        else:
+            correction.grade = grade
+            correction.evaluated = True
+            try:
+                session.commit()
+            except Exception:
+                session.rollback()
+                app.logger.exception("Could not save correction grade")
+                flash("Could not save the grade. Please try again.", "danger")
+            else:
+                try:
+                    check_grades_and_send(correction.exam_correction_pdf_id)
+                except Exception:
+                    app.logger.exception("Grade saved, but final exam grade could not be sent")
+                    flash("Grade saved, but the final exam grade could not be calculated.", "warning")
+                else:
+                    flash("Grade saved successfully.", "success")
 
-    assignment = getFirstProfessorAssignmentByExamAndQuestion(
-        exam_id=correction.exam_correction_pdf.exam_id,
-        question_number=correction.question_number,
+    return render_template("correctQuestion.html",
+        correction=correction,
+        professor_id=assignment.prof_id if assignment else None,
+        MAX_QUESTION_GRADE=MAX_QUESTION_GRADE,
     )
-    return render_template("correctQuestion.html", correction=correction, professor_id=assignment.prof_id if assignment else None)
 
 
 @app.route("/correction/questions/<int:correction_id>/page")
@@ -399,9 +481,33 @@ def exam_scans():
     questions = listQuestionCorrections()
     return render_template("listExamScans.html", questions=questions)
 
-@app.route("/correction/pdfs/<int:pdf_id>/original")
-def original_exam_pdf(pdf_id):
-    exam_pdf = getExamCorrectionPdfById(pdf_id)
+@app.route("/correction/api/scan_data", methods=["GET"])
+def dashboard_data():
+    scans = []
+    for exam_pdf in listExamCorrectionPdfs():
+        questions = getQuestionCorrectionsByExamCorrectionPdf(exam_pdf.id)
+        question_numbers = {question.question_number for question in questions}
+        missing_questions = sorted({1, 2, 3, 4} - question_numbers)
+        pending_questions = sorted({
+            question.question_number
+            for question in questions
+            if not question.evaluated
+        })
+        scans.append({
+            "exam_id": exam_pdf.exam_id,
+            "sheet_id": exam_pdf.sheet_id,
+            "uploaded": bool(exam_pdf.resolution_pdf_file)
+            and Path(exam_pdf.resolution_pdf_file).is_file(),
+            "missing_questions": missing_questions,
+            "pending_questions": pending_questions,
+            "corrected": not missing_questions and not pending_questions,
+        })
+    return jsonify(scans), 200
+
+
+@app.route("/correction/pdf/<int:sheet_id>/original")
+def original_exam_pdf(sheet_id):
+    exam_pdf = getExamCorrectionPdfBySheetId(sheet_id=sheet_id)
     if exam_pdf is None:
         abort(404)
     path = get_safe_file_path(exam_pdf.resolution_pdf_file)

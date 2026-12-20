@@ -23,6 +23,20 @@
     <div class="col-lg-3"><button class="btn btn-primary" type="submit">Save assignment</button></div>
 </form>
 
+<h2 class="h5">Questions without an assigned professor</h2>
+<div class="table-responsive mb-4">
+    <table class="table table-striped align-middle">
+        <thead><tr><th>Exam</th><th>Question</th></tr></thead>
+        <tbody>
+        {% for exam_id, question_number in unassigned_questions %}
+            <tr><td>{{ exam_id }}</td><td>Question {{ question_number }}</td></tr>
+        {% else %}
+            <tr><td colspan="2" class="text-secondary">All questions are assigned.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+
 <h2 class="h5">Current assignments</h2>
 <div class="table-responsive">
     <table class="table table-striped align-middle">

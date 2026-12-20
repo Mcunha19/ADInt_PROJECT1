@@ -58,7 +58,18 @@ handler.connect(app, '/RPC')
 @app.route("/printing")
 def index():
     resolution_sheets = getAllResolutionSheets()
-    return render_template("index.html", resolution_sheets=resolution_sheets)   
+    return render_template("index.html", resolution_sheets=resolution_sheets)
+
+
+@app.route("/printing/api/resolutionSheet/<int:sheet_id>", methods=["GET"])
+def get_resolution_sheet(sheet_id):
+    resolution_sheet = session.get(ResolutionSheet, sheet_id)
+    if resolution_sheet is None:
+        return jsonify({"error": "Resolution sheet not found"}), 404
+    return jsonify({
+        "id": resolution_sheet.id,
+        "exam_id": resolution_sheet.exam_id,
+    }), 200
 
 @handler.register
 def print_resolution_sheets(exam_id, exam_course, enrolled_student_count):
