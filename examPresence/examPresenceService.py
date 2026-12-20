@@ -7,6 +7,7 @@ import datetime
 from sqlalchemy.orm import sessionmaker
 import os
 import requests
+from log_client import logged_request
 
 #SLQ access layer initialization
 DATABASE_FILE = "examPresenceDB.sqlite"
@@ -56,8 +57,13 @@ PRINTING_SERVICE_URL = "http://127.0.0.1:8002"
 
 @app.route("/examPresence")
 def index():
-    exams = requests.get(
-        "{}/admin/api/exams".format(ADMIN_SERVICE_URL),
+    exams = logged_request(
+        method="GET",
+        url="{}/admin/api/exams".format(ADMIN_SERVICE_URL),
+        client="ExamPresence",
+        server="Admin",
+        headers={"X-Tracking-ID": request.headers.get("X-Tracking-ID")},
+        resource="Exam",
         timeout=5,
     )
     return render_template("index.html", exams=exams.json())
@@ -69,32 +75,56 @@ def register_attendance():
     resolution_sheet_id = request.form['resolution_sheet_id']
     date = datetime.datetime.fromisoformat(request.form['date'])
 
-    response = requests.get(
-        "{}/user/api/user/{}".format(USER_SERVICE_URL, student_id),
+    response = logged_request(
+        method="GET",
+        url="{}/user/api/user/{}".format(USER_SERVICE_URL, student_id),
+        client="ExamPresence",
+        server="User",
+        user_id=int(student_id),
+        headers={"X-Tracking-ID": request.headers.get("X-Tracking-ID")},
+        resource="User",
         timeout=5,
     )
 
     if response.status_code != 200:
         return jsonify({"error": "Could not load user profile."}), 503
 
-    response = requests.get(
-        "{}/admin/api/exam/{}".format(ADMIN_SERVICE_URL, exam_id),
+    response = logged_request(
+        method="GET",
+        url="{}/admin/api/exam/{}".format(ADMIN_SERVICE_URL, exam_id),
+        client="ExamPresence",
+        server="Admin",
+        user_id=int(student_id),
+        headers={"X-Tracking-ID": request.headers.get("X-Tracking-ID")},
+        resource="Exam",
         timeout=5,
     )
     
     if response.status_code != 200:
         return jsonify({"error": "Could not load the specified exam."}), 503
 
-    response = requests.get(
-        "{}/admin/api/enrolledStudent/{}/{}".format(ADMIN_SERVICE_URL, student_id, exam_id),
+    response = logged_request(
+        method="GET",
+        url="{}/admin/api/enrolledStudent/{}/{}".format(ADMIN_SERVICE_URL, student_id, exam_id),
+        client="ExamPresence",
+        server="Admin",
+        user_id=int(student_id),
+        headers={"X-Tracking-ID": request.headers.get("X-Tracking-ID")},
+        resource="EnrolledStudent",
         timeout=5,
     )
     
     if response.status_code != 200:
         return jsonify({"error": "Student is not enrolled in the specified exam."}), 503
 
-    response = requests.get(
-        "{}/printing/api/resolutionSheet/{}".format(PRINTING_SERVICE_URL, resolution_sheet_id),
+    response = logged_request(
+        method="GET",
+        url="{}/printing/api/resolutionSheet/{}".format(PRINTING_SERVICE_URL, resolution_sheet_id),
+        client="ExamPresence",
+        server="Printing",
+        user_id=int(student_id),
+        headers={"X-Tracking-ID": request.headers.get("X-Tracking-ID")},
+        resource="ResolutionSheet",
         timeout=5,
     )
     if response.status_code != 200:

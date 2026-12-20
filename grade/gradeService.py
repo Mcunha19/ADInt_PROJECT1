@@ -1,5 +1,6 @@
 import os
 import requests
+from log_client import logged_request
 
 from sqlalchemy import create_engine
 #from sqlalchemy.ext.declarative import declarative_base
@@ -86,8 +87,14 @@ def index():
     student_id = request.headers.get("X-User-ID", type=int)
     if student_id is None:
         abort(401)
-    response = requests.get(
-        "{}/admin/api/enrolledStudent/{}".format(ADMIN_SERVICE_URL, student_id),
+    response = logged_request(
+        method="GET",
+        url="{}/admin/api/enrolledStudent/{}".format(ADMIN_SERVICE_URL, student_id),
+        client="Grade",
+        server="Admin",
+        user_id=student_id,
+        headers={"X-Tracking-ID": request.headers.get("X-Tracking-ID")},
+        resource="EnrolledStudent",
         timeout=5,
     )
     if response.status_code != 200:
@@ -95,8 +102,14 @@ def index():
 
     enrolled_exams = {exam["exam_id"]: exam for exam in response.json()}
 
-    presence_response = requests.get(
-        "{}/examPresence/api/student/{}".format(EXAM_PRESENCE_SERVICE_URL, student_id),
+    presence_response = logged_request(
+        method="GET",
+        url="{}/examPresence/api/student/{}".format(EXAM_PRESENCE_SERVICE_URL, student_id),
+        client="Grade",
+        server="ExamPresence",
+        user_id=student_id,
+        headers={"X-Tracking-ID": request.headers.get("X-Tracking-ID")},
+        resource="ExamPresence",
         timeout=5,
     )
     if presence_response.status_code != 200:
@@ -126,8 +139,13 @@ def index():
 @app.route("/grade/pdf/<int:sheet_id>/original")
 def original_exam_pdf(sheet_id):
     try:
-        correction_response = requests.get(
-            "{}/correction/pdf/{}/original".format(CORRECTION_SERVICE_URL, sheet_id),
+        correction_response = logged_request(
+            method="GET",
+            url="{}/correction/pdf/{}/original".format(CORRECTION_SERVICE_URL, sheet_id),
+            client="Grade",
+            server="Correction",
+            headers={"X-Tracking-ID": request.headers.get("X-Tracking-ID")},
+            resource="ResolutionSheet",
             timeout=5,
         )
     except requests.RequestException:

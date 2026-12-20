@@ -8,7 +8,9 @@ from sqlalchemy.orm import relationship
 import datetime
 from sqlalchemy.orm import sessionmaker
 import os
+from urllib.parse import urlsplit
 import requests
+from log_client import logged_request
 
 #SLQ access layer initialization
 DATABASE_FILE = "adminDB.sqlite"
@@ -106,7 +108,16 @@ USER_SERVICE_URL = "http://127.0.0.1:8000"
 
 def get_service_data(url):
     try:
-        response = requests.get(url, timeout=5)
+        response = logged_request(
+            method="GET",
+            url=url,
+            client="Admin",
+            server=urlsplit(url).netloc,
+            user_id=request.headers.get("X-User-ID", type=int),
+            headers={"X-Tracking-ID": request.headers.get("X-Tracking-ID")},
+            resource="Dashboard",
+            timeout=5,
+        )
         if response.status_code == 200:
             return response.json()
     except (requests.RequestException, ValueError):
@@ -191,8 +202,14 @@ def manage_courses():
             ))
             session.commit()
 
-    professors_response = requests.get(
-        "{}/user/api/users/professor".format(USER_SERVICE_URL),
+    professors_response = logged_request(
+        method="GET",
+        url="{}/user/api/users/professor".format(USER_SERVICE_URL),
+        client="Admin",
+        server="User",
+        user_id=request.headers.get("X-User-ID", type=int),
+        headers={"X-Tracking-ID": request.headers.get("X-Tracking-ID")},
+        resource="Professor",
         timeout=5,
     )
 

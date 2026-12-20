@@ -217,12 +217,18 @@ def assignProfessor():
         exam_id = int(request.form["exam_id"])
         question_number = int(request.form["question_number"])
 
-        course_validation_response = requests.get(
-            "{}/admin/api/validateProfessorCourse/{}/{}".format(
+        course_validation_response = logged_request(
+            method="GET",
+            url="{}/admin/api/validateProfessorCourse/{}/{}".format(
                 ADMIN_SERVICE_URL,
                 prof_id,
                 exam_id,
             ),
+            client="Correction",
+            server="Admin",
+            user_id=prof_id,
+            headers={"X-Tracking-ID": request.headers.get("X-Tracking-ID")},
+            resource="ProfessorCourse",
             timeout=5,
         )
         if course_validation_response.status_code != 200:
@@ -246,8 +252,13 @@ def assignProfessor():
         for assignment in assignments
     }
 
-    exams_response = requests.get(
-        "{}/admin/api/exams".format(ADMIN_SERVICE_URL),
+    exams_response = logged_request(
+        method="GET",
+        url="{}/admin/api/exams".format(ADMIN_SERVICE_URL),
+        client="Correction",
+        server="Admin",
+        headers={"X-Tracking-ID": request.headers.get("X-Tracking-ID")},
+        resource="Exam",
         timeout=5,
     )
     if exams_response.status_code != 200:
