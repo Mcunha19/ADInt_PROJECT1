@@ -24,7 +24,7 @@ ENDPOINT_POLICIES = [
     {
         "path": "/admin/listEnrolledStudents",
         "methods": {"GET"},
-        "roles": {"administrator"},
+        "roles": {"administrator", "student"},
         "label": "List enrolled students",
         "button": True,
     },
